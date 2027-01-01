@@ -161,9 +161,10 @@ select splitByChar(',', '{{ shell.myserver(cli.stderr.redirect=true):
 | #   | Issue                                     | Workaround                          |
 | --- | ----------------------------------------- | ----------------------------------- |
 | 1   | Query cancellation is not fully supported | avoid query like `{{ shell: top }}` |
-| 2   | Connection pooling is not supported       | -                                   |
-| 3   | Nested query is not supported             | -                                   |
-| 4   | MCP extension requires JDK 17+            | -                                   |
+| 2   | Nested query is not supported             | -                                   |
+| 3   | MCP extension requires JDK 17+            | -                                   |
+
+> Connections opened by nested queries (`{{ jdbc:... }}`) are not pooled — they are batched up and only closed when the wrapping connection is closed. To use JDBCX within a connection pool, wrap the pool's `DataSource` with `WrappedDataSource` / `WrappedConnectionPoolDataSource`.
 
 ## Security
 
@@ -203,6 +204,42 @@ $ curl -s -d 'select * from {{table.db.mysql1: show processlist}}' 'http://local
 ```
 
 For server authentication, please refer to [here](server/README.md#authentication).
+
+## Testing
+
+Prerequisites: JDK 17+ (JDK 8 also works with `-Dj8`), Maven, and Docker for integration tests.
+
+```bash
+# Build and install all modules, running unit and integration tests
+$ mvn install
+
+# Skip everything, run unit tests only, or run integration tests only
+$ mvn install -DskipTests
+$ mvn install -DskipITs
+$ mvn install -DskipUTs
+
+# Verify Java 8 compatibility (switches to older versions of some dependencies)
+$ mvn -Dj8 install
+
+# Test a single module
+$ mvn test -pl core
+$ mvn verify -pl driver
+```
+
+Driver/server tests depend on the `jdbcx-core` test jar, so run `mvn -pl core install` once before testing a single driver or server module.
+
+Tests are TestNG-based and grouped as follows:
+
+- `unit` — executed by `mvn test`, no Docker required
+- `integration` — executed by `mvn verify`, starts database containers (ClickHouse, MySQL, MariaDB, PostgreSQL, Neo4j, Flight SQL, and toxiproxy) through [Testcontainers](https://java.testcontainers.org/) and [docker-compose.yml](/core/src/test/resources/docker-compose.yml)
+
+To reuse existing servers instead of starting containers, create a `test.properties` file (current directory, `~/.jdbcx/`, or `core/src/test/resources/`) with service addresses:
+
+```properties
+clickhouse.server=localhost:8123
+mysql.server=localhost:3306
+postgresql.server=localhost:5432
+```
 
 ## Performance
 

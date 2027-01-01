@@ -106,6 +106,7 @@
         <janino.version>3.1.12</janino.version>
         <jctools.version>4.0.6</jctools.version>
         <jmespath.version>0.6.0</jmespath.version>
+        <jmh.version>1.37</jmh.version>
         <jjwt.version>0.13.0</jjwt.version>
         <lz4.version>1.11.0</lz4.version>
         <mariadb.version>3.5.8</mariadb.version>
@@ -594,6 +595,16 @@
                 <groupId>org.mozilla</groupId>
                 <artifactId>rhino-engine</artifactId>
                 <version>${rhino.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.openjdk.jmh</groupId>
+                <artifactId>jmh-core</artifactId>
+                <version>${jmh.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.openjdk.jmh</groupId>
+                <artifactId>jmh-generator-annprocess</artifactId>
+                <version>${jmh.version}</version>
             </dependency>
             <dependency>
                 <groupId>org.postgresql</groupId>

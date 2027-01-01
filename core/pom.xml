@@ -29,7 +29,7 @@
         </dependency>
         <dependency>
             <groupId>com.aayushatharva.brotli4j</groupId>
-            <artifactId>native-linux-x86_64</artifactId>
+            <artifactId>native-linux-aarch64</artifactId>
             <scope>provided</scope>
         </dependency>
         <dependency>
