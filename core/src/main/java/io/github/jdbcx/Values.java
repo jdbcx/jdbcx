@@ -124,6 +124,14 @@ final class Values {
             v = BigIntegerValue.of(null, true, (BigInteger) value);
         } else if (value instanceof BigDecimal) {
             v = BigDecimalValue.of(null, true, (BigDecimal) value);
+        } else if (value instanceof Boolean) {
+            v = BooleanValue.of(null, true, (boolean) (Boolean) value);
+        } else if (value instanceof LocalDate) {
+            v = DateValue.of(null, true, (LocalDate) value);
+        } else if (value instanceof LocalTime) {
+            v = TimeValue.of(null, true, (LocalTime) value);
+        } else if (value instanceof LocalDateTime) {
+            v = DateTimeValue.of(null, true, (LocalDateTime) value);
         } else if (value instanceof InputStream) {
             v = BinaryValue.of(null, true, (InputStream) value);
         } else if (value instanceof Reader) {

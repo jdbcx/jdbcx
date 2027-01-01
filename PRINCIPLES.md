@@ -50,7 +50,7 @@ proposing options on any tradeoff. Humans approve changes to this file.
 
 **Rule:** When bundling a capability conflicts with keeping core and driver slim, we choose runtime discovery; missing dependencies fail at the point of use.
 **Because:** Core must stay embeddable and relocatable, and the driver's size and dependency surface should stay small.
-**Example:** Core dependencies are mostly `provided`, the driver shades and relocates its bundled libraries, MCP is repacked separately and requires JDK 17+, and script engines and `prqlc` are discovered through ServiceLoader or custom classpath.
+**Example:** Core dependencies are mostly `provided`, the driver shades and relocates its bundled libraries, MCP uses the official SDK and requires JDK 17+, and script engines and `prqlc` are discovered through ServiceLoader or custom classpath.
 **Rejects:** Bundling Rhino and every common JDBC driver into `jdbcx.jar`, or adding a runtime dependency to core for convenience.
 
 ## P7 — Clean evolution over backward compatibility

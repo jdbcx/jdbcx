@@ -76,4 +76,42 @@ public class ArrowSerdeTest {
             }
         }
     }
+
+    @Test(groups = { "unit" })
+    public void testSerializeAllTypes() throws IOException {
+        for (String stream : new String[] { "", "true" }) {
+            for (String reset : new String[] { "", "true" }) {
+                Properties config = new Properties();
+                ArrowSerde.OPTION_ROWS.setValue(config, "2");
+                if (!stream.isEmpty()) {
+                    ArrowSerde.OPTION_STREAM.setValue(config, stream);
+                }
+                if (!reset.isEmpty()) {
+                    ArrowSerde.OPTION_RESET.setValue(config, reset);
+                }
+                try (ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+                    new ArrowSerde(config).serialize(SerdeTestSupport.allTypesResult(), out);
+                    Assert.assertTrue(out.toByteArray().length > 0, config.toString());
+                }
+            }
+        }
+
+        Properties config = new Properties();
+        List<io.github.jdbcx.Field> fields = Arrays.asList(
+                io.github.jdbcx.Field.of("dec256", "", JDBCType.DECIMAL, true, 40, 2, true));
+        Result<?> result = Result.of(fields, new Object[][] {
+                { new java.math.BigDecimal("12345678901234567890123456789012345678.90") } });
+        try (ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+            new ArrowSerde(config).serialize(result, out);
+            Assert.assertTrue(out.toByteArray().length > 0);
+        }
+    }
+
+    @Test(groups = { "unit" })
+    public void testUnsupportedType() {
+        List<io.github.jdbcx.Field> fields = Arrays.asList(io.github.jdbcx.Field.of("arr", JDBCType.ARRAY));
+        Result<?> result = Result.of(fields, new Object[][] { { "1" } });
+        Assert.assertThrows(UnsupportedOperationException.class,
+                () -> new ArrowSerde(new Properties()).serialize(result, new ByteArrayOutputStream()));
+    }
 }

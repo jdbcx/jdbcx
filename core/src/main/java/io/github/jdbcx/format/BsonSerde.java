@@ -97,20 +97,23 @@ public class BsonSerde implements Serialization {
                 break;
             }
             case DATE: {
-                cw = new ColumnValueWriter(f.name(), (n, v) -> writer.writeInt32(n, v.asInt()));
+                cw = new ColumnValueWriter(f.name(), (n, v) -> writer.writeInt32(n, (int) v.asDate().toEpochDay()));
                 break;
             }
             case TIME:
             case TIME_WITH_TIMEZONE:
                 if (f.scale() > 0) {
-                    cw = new ColumnValueWriter(f.name(), (n, v) -> writer.writeInt64(n, v.asInstant().toEpochMilli()));
+                    cw = new ColumnValueWriter(f.name(),
+                            (n, v) -> writer.writeInt64(n, v.asTime().toNanoOfDay() / 1_000_000L));
                 } else {
-                    cw = new ColumnValueWriter(f.name(), (n, v) -> writer.writeInt32(n, v.asInt()));
+                    cw = new ColumnValueWriter(f.name(),
+                            (n, v) -> writer.writeInt32(n, v.asTime().toSecondOfDay()));
                 }
                 break;
             case TIMESTAMP:
             case TIMESTAMP_WITH_TIMEZONE: {
-                cw = new ColumnValueWriter(f.name(), (n, v) -> writer.writeDateTime(n, v.asInstant().toEpochMilli()));
+                cw = new ColumnValueWriter(f.name(), (n, v) -> writer.writeDateTime(n,
+                        v.asDateTime().atOffset(v.getFactory().getZoneOffset()).toInstant().toEpochMilli()));
                 break;
             }
             case CHAR:
@@ -164,7 +167,12 @@ public class BsonSerde implements Serialization {
             for (Row r : result.rows()) {
                 writer.writeStartDocument();
                 for (int i = 0; i < len; i++) {
-                    consumers[i].write(r.value(i));
+                    Value v = r.value(i);
+                    if (v.isNull()) {
+                        writer.writeNull(resultFields.get(i).name());
+                    } else {
+                        consumers[i].write(v);
+                    }
                 }
                 writer.writeEndDocument();
             }

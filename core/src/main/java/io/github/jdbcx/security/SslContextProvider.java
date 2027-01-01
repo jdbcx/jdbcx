@@ -52,6 +52,7 @@ import io.github.jdbcx.Utils;
 
 public class SslContextProvider {
     private static final SslContextProvider instance = new SslContextProvider();
+    private static final char[] EMPTY_PASSWORD = new char[0];
 
     static final String PEM_HEADER_PREFIX = "---BEGIN ";
     static final String PEM_HEADER_SUFFIX = " PRIVATE KEY---";
@@ -134,7 +135,7 @@ public class SslContextProvider {
                 }
             } else {
                 Certificate[] certChain = factory.generateCertificates(in).toArray(new Certificate[0]);
-                ks.setKeyEntry("key", getPrivateKey(key, keyAlg), null, certChain);
+                ks.setKeyEntry("key", getPrivateKey(key, keyAlg), EMPTY_PASSWORD, certChain);
             }
         }
         return ks;
@@ -184,7 +185,7 @@ public class SslContextProvider {
                     KeyManagerFactory factory = KeyManagerFactory
                             .getInstance(KeyManagerFactory.getDefaultAlgorithm());
                     factory.init(getKeyStore(clientCert, clientKey, Option.SSL_CERT_TYPE.getValue(props),
-                            Option.SSL_KEY_ALGORITHM.getValue(props)), null);
+                            Option.SSL_KEY_ALGORITHM.getValue(props)), EMPTY_PASSWORD);
                     kms = factory.getKeyManagers();
                 }
 

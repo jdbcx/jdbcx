@@ -42,3 +42,6 @@ graphify-out
 
 .superpowers
 docs/superpowers
+
+# Local shared integration test environment
+.test-env.properties

@@ -28,7 +28,8 @@ module io.github.jdbcx.core {
     requires static com.google.gson;
     requires static com.github.benmanes.caffeine;
     requires static org.slf4j;
-    requires static io.modelcontextprotocol;
+    requires static io.modelcontextprotocol.sdk.mcp.core;
+    requires static io.modelcontextprotocol.sdk.mcp.json.jackson2;
 
     uses io.github.jdbcx.LoggerFactory;
 }

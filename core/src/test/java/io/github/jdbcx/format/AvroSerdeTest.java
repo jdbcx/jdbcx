@@ -124,4 +124,27 @@ public class AvroSerdeTest {
                             + "{\"f1\":{\"string\":\"123\"},\"f2_1\":null}");
         }
     }
+
+    @Test(groups = { "unit" })
+    public void testSerializeAllTypes() throws IOException {
+        for (String encoder : new String[] { "", AvroSerde.ENCODER_BINARY, AvroSerde.ENCODER_JSON }) {
+            Properties config = new Properties();
+            if (!encoder.isEmpty()) {
+                AvroSerde.OPTION_ENCODER.setValue(config, encoder);
+            }
+            try (ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+                new AvroSerde(config).serialize(SerdeTestSupport.allTypesResult(), out);
+                Assert.assertTrue(out.toByteArray().length > 0, config.toString());
+            }
+        }
+        for (String codec : new String[] { "bzip2", "deflate", "snappy", "xz", "zstd", "null" }) {
+            Properties config = new Properties();
+            AvroSerde.OPTION_CODEC.setValue(config, codec);
+            AvroSerde.OPTION_LEVEL.setValue(config, "99");
+            try (ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+                new AvroSerde(config).serialize(Result.of("123"), out);
+                Assert.assertTrue(out.toByteArray().length > 0, codec);
+            }
+        }
+    }
 }

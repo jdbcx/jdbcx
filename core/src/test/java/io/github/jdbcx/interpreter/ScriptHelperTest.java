@@ -92,6 +92,55 @@ public class ScriptHelperTest extends BaseIntegrationTest {
     }
 
     @Test(groups = { "unit" })
+    public void testEscapeAndFormat() {
+        Assert.assertEquals(helper.escapeSingleQuote(null), "");
+        Assert.assertEquals(helper.escapeSingleQuote("a'b"), "a\\'b");
+        Assert.assertEquals(helper.escapeDoubleQuote(null), "");
+        Assert.assertEquals(helper.escapeDoubleQuote("a\"b"), "a\\\"b");
+        Assert.assertEquals(helper.format(null, "x"), "");
+        Assert.assertEquals(helper.format("hello %s %d", "world", 2), "hello world 2");
+        Assert.assertEquals(helper.format("plain"), "plain");
+    }
+
+    @Test(groups = { "unit" })
+    public void testCli() throws Exception {
+        Assert.assertEquals(helper.cli(null), "");
+        String echo = Constants.IS_WINDOWS ? "cmd /c echo" : "echo";
+        String out = helper.cli(echo, "hello");
+        Assert.assertTrue(out.contains("hello"));
+        String out2 = helper.cli(echo, (Object) null);
+        Assert.assertNotNull(out2);
+    }
+
+    @Test(groups = { "unit" })
+    public void testEncodeBytes() throws IOException {
+        Assert.assertEquals(helper.encode(new byte[] { 65, 66 }, null), "AB");
+        Assert.assertEquals(helper.encode(new byte[] { 65, 66 }, ScriptHelper.ENCODER_BASE64), "QUI=");
+        Assert.assertEquals(helper.encode(new byte[] { 65, 66 }, ScriptHelper.ENCODER_JSON), "[65,66]");
+
+        byte[] png = new byte[] { (byte) 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 1 };
+        Assert.assertTrue(helper.encodeFile(png, true).startsWith("data:image/png;base64,"));
+        byte[] jpeg = new byte[] { (byte) 0xFF, (byte) 0xD8, (byte) 0xFF, 1 };
+        Assert.assertTrue(helper.encodeFile(jpeg, true).startsWith("data:image/jpeg;base64,"));
+        byte[] gif = new byte[] { 0x47, 0x49, 0x46, 0x38, 0x39, 0x61, 1 };
+        Assert.assertTrue(helper.encodeFile(gif, true).startsWith("data:image/gif;base64,"));
+        byte[] bmp = new byte[] { 0x42, 0x4D, 1 };
+        Assert.assertTrue(helper.encodeFile(bmp, true).startsWith("data:image/bmp;base64,"));
+        byte[] ico = new byte[] { 0x00, 0x00, 0x01, 0x00, 1 };
+        Assert.assertTrue(helper.encodeFile(ico, true).startsWith("data:image/ico;base64,"));
+        byte[] webp = new byte[] { 0x52, 0x49, 0x46, 0x46, 0, 0, 0, 0, 0x57, 0x45, 0x42, 0x50, 1 };
+        Assert.assertTrue(helper.encodeFile(webp, true).startsWith("data:image/webp;base64,"));
+        Assert.assertThrows(IllegalArgumentException.class,
+                () -> helper.encodeFile(new byte[] { 1, 2 }, true));
+        Assert.assertThrows(IllegalStateException.class,
+                () -> helper.encodeFile("non-existing-file", true));
+
+        Assert.assertEquals(helper.encodeFile(new byte[] { 1, 2 }, ScriptHelper.ENCODER_BASE64, false), "AQI=");
+        Assert.assertEquals(helper.encodeFile("target/test-classes/images/jdbcx.png",
+                ScriptHelper.ENCODER_BASE64, true).split(";")[0], "data:image/png");
+    }
+
+    @Test(groups = { "unit" })
     public void testRead() throws IOException {
         String classFile = "target/classes/" + helper.getClass().getName().replace('.', '/') + ".class";
         Assert.assertEquals(helper.read(null), "");

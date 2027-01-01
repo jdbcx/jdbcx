@@ -42,7 +42,7 @@ public class CombinedResultSetTest extends BaseIntegrationTest {
                 { "jdbc:arrow-flight-sql://" + getFlightSqlServer()
                         + "?useEncryption=false&user=flight_username&password=f&disableCertificateVerification=true",
                         "select 0 union select 1 union select 2 order by 1", "select 3 union select 4 order by 1" },
-                { "jdbc:mariadb://" + getMariaDbServer() + "/sys?user=root",
+                { "jdbc:mariadb://" + getMariaDbServer() + "/sys?user=root&sslMode=trust",
                         "select 0", "select 1 union select 2 union select 3 union select 4" },
                 { "jdbc:mysql://root@" + getMySqlServer() + "/mysql",
                         "select 0", "select 1 union select 2 union select 3 union select 4" },

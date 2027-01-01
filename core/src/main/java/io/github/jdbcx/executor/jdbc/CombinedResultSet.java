@@ -430,19 +430,9 @@ public class CombinedResultSet extends AbstractResultSet {
         return rowNumber == 1 && current().isFirst();
     }
 
-    @SuppressWarnings("resource")
     @Override
     public boolean isLast() throws SQLException {
-        if (nextIndex >= results.length) {
-            return current().isLast(); // NOSONAR
-        } else {
-            ResultSet rs = current();
-            boolean isLast = false;
-            while ((isLast = rs.isLast()) && next()) { // NOSONAR
-                rs = current();
-            }
-            return isLast;
-        }
+        return current().isLast() && nextIndex >= results.length;
     }
 
     @Override

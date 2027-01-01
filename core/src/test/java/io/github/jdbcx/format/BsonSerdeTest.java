@@ -39,18 +39,26 @@ public class BsonSerdeTest {
         try (ByteArrayOutputStream out = new ByteArrayOutputStream()) {
             serde.serialize(Result.of(Arrays.asList(Field.of(""), Field.of("1", JDBCType.INTEGER)),
                     new Object[][] { { null, 1 }, { "123", null }, { "456", 2 } }), out);
-            Assert.assertEquals(out.toByteArray().length, 63);
+            Assert.assertEquals(out.toByteArray().length, 54);
         }
 
         serde = new BsonSerde(config);
         try (ByteArrayOutputStream out = new ByteArrayOutputStream()) {
             serde.serialize(Result.of(Arrays.asList(Field.of(""), Field.of("1", JDBCType.INTEGER)),
                     new Object[][] { { null, 1 }, { "123", null }, { "456", 2 } }), out);
-            Assert.assertEquals(out.toByteArray().length, 63);
+            Assert.assertEquals(out.toByteArray().length, 54);
         }
         try (ByteArrayOutputStream out = new ByteArrayOutputStream()) {
             serde.serialize(Result.of("123"), out);
             Assert.assertEquals(out.toByteArray().length, 22);
+        }
+    }
+
+    @Test(groups = { "unit" })
+    public void testSerializeAllTypes() throws IOException {
+        try (ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+            new BsonSerde(new Properties()).serialize(SerdeTestSupport.allTypesResult(), out);
+            Assert.assertTrue(out.toByteArray().length > 0);
         }
     }
 }
