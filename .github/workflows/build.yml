@@ -92,6 +92,7 @@ jobs:
       - name: Build base image
         uses: docker/build-push-action@v7
         with:
+          builder: default
           context: .
           file: ./Dockerfile.base
           load: true
@@ -103,6 +104,7 @@ jobs:
       - name: Build minimal image
         uses: docker/build-push-action@v7
         with:
+          builder: default
           context: .
           file: ./Dockerfile
           load: true
@@ -116,6 +118,7 @@ jobs:
       - name: Build full image
         uses: docker/build-push-action@v7
         with:
+          builder: default
           context: .
           file: ./Dockerfile.full
           load: true
