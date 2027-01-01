@@ -29,7 +29,7 @@ RUN apt update \
     && DEBIAN_FRONTEND=noninteractive apt install --no-install-recommends -y \
         ca-certificates locales curl ssh-client wget tzdata iputils-ping net-tools \
     && locale-gen en_US.UTF-8 \
-    && wget -nv -O /tmp/prqlc.deb \
+    && curl -fsSL --proto "=https" -o /tmp/prqlc.deb \
         https://github.com/PRQL/prql/releases/download/${PRQLC_VERSION}/prqlc_${PRQLC_VERSION}_$(arch | sed -e 's|aarch64|arm64|' -e 's|x86_64|amd64|').deb \
     && dpkg -i /tmp/prqlc.deb \
     && groupadd -r -g ${JDBCX_USER_ID} ${JDBCX_USER_NAME} \
@@ -47,29 +47,29 @@ WORKDIR ${JDBCX_HOME}
 
 # Download JDBCX conditionally
 RUN if [ -f jdbcx-server-*.jar ]; then echo "Skip downloading"; \
-    else wget -nv https://github.com/jdbcx/jdbcx/releases/download/v${JDBCX_VERSION}/jdbcx-server-${JDBCX_VERSION}.jar \
-        https://github.com/jdbcx/jdbcx/releases/download/v${JDBCX_VERSION}/jdbcx-server-${JDBCX_VERSION}-dependencies.tar.gz \
-        https://github.com/jdbcx/jdbcx/releases/download/v${JDBCX_VERSION}/LICENSE \
-        https://github.com/jdbcx/jdbcx/releases/download/v${JDBCX_VERSION}/NOTICE; fi
+    else curl -fsSL --proto "=https" -O https://github.com/jdbcx/jdbcx/releases/download/v${JDBCX_VERSION}/jdbcx-server-${JDBCX_VERSION}.jar \
+        -O https://github.com/jdbcx/jdbcx/releases/download/v${JDBCX_VERSION}/jdbcx-server-${JDBCX_VERSION}-dependencies.tar.gz \
+        -O https://github.com/jdbcx/jdbcx/releases/download/v${JDBCX_VERSION}/LICENSE \
+        -O https://github.com/jdbcx/jdbcx/releases/download/v${JDBCX_VERSION}/NOTICE; fi
 
 RUN chmod +x /*.sh \
     && ln -s jdbcx-server-*.jar jdbcx.jar \
     && tar -zxvf jdbcx-server-*-dependencies.tar.gz --strip 1 -C lib/ \
-    && wget -nv -O ./lib/rhino.LICENSE https://raw.githubusercontent.com/mozilla/rhino/refs/heads/master/LICENSE.txt \
+    && wget -nv --max-redirect=0 -O ./lib/rhino.LICENSE https://raw.githubusercontent.com/mozilla/rhino/refs/heads/master/LICENSE.txt \
     && mkdir -p drivers/clickhouse drivers/duckdb drivers/mysql drivers/opensearch drivers/postgres drivers/sqlite \
-    && wget -nv -P ./drivers/clickhouse/ \
+    && wget -nv --max-redirect=0 -P ./drivers/clickhouse/ \
         ${MAVEN_REPO_URL}/com/clickhouse/clickhouse-jdbc/${CLICKHOUSE_DRIVER_VERSION}/clickhouse-jdbc-${CLICKHOUSE_DRIVER_VERSION}-http.jar \
-    && wget -nv -P ./drivers/duckdb/ https://raw.githubusercontent.com/duckdb/duckdb/main/LICENSE \
+    && wget -nv --max-redirect=0 -P ./drivers/duckdb/ https://raw.githubusercontent.com/duckdb/duckdb/main/LICENSE \
         ${MAVEN_REPO_URL}/org/duckdb/duckdb_jdbc/${DUCKDB_DRIVER_VERSION}/duckdb_jdbc-${DUCKDB_DRIVER_VERSION}.jar \
-    && wget -nv -P ./drivers/mysql/ https://raw.githubusercontent.com/mysql/mysql-connector-j/trunk/LICENSE \
+    && wget -nv --max-redirect=0 -P ./drivers/mysql/ https://raw.githubusercontent.com/mysql/mysql-connector-j/trunk/LICENSE \
         ${MAVEN_REPO_URL}/com/mysql/mysql-connector-j/${MYSQL_DRIVER_VERSION}/mysql-connector-j-${MYSQL_DRIVER_VERSION}.jar \
-    && wget -nv -P ./drivers/neo4j/ \
+    && wget -nv --max-redirect=0 -P ./drivers/neo4j/ \
         ${MAVEN_REPO_URL}/org/neo4j/neo4j-jdbc-bundle/${NEO4J_DIRVER_VERSION}/neo4j-jdbc-bundle-${NEO4J_DIRVER_VERSION}.jar \
-    && wget -nv -P ./drivers/opensearch/ \
+    && wget -nv --max-redirect=0 -P ./drivers/opensearch/ \
         ${MAVEN_REPO_URL}/org/opensearch/driver/opensearch-sql-jdbc/${OPENSEARCH_DRIVER_VERSION}/opensearch-sql-jdbc-${OPENSEARCH_DRIVER_VERSION}.jar \
-    && wget -nv -P ./drivers/postgres/ https://raw.githubusercontent.com/pgjdbc/pgjdbc/master/LICENSE \
+    && wget -nv --max-redirect=0 -P ./drivers/postgres/ https://raw.githubusercontent.com/pgjdbc/pgjdbc/master/LICENSE \
         ${MAVEN_REPO_URL}/org/postgresql/postgresql/${POSTGRES_DRIVER_VERSION}/postgresql-${POSTGRES_DRIVER_VERSION}.jar \
-    && wget -nv -P ./drivers/sqlite/ \
+    && wget -nv --max-redirect=0 -P ./drivers/sqlite/ \
         ${MAVEN_REPO_URL}/org/xerial/sqlite-jdbc/${SQLITE_DRIVER_VERSION}/sqlite-jdbc-${SQLITE_DRIVER_VERSION}.jar \
     && rm -fv ./drivers/.gitkeep ./lib/.gitkeep ./*.tar.gz /tmp/* \
     && cd drivers \
