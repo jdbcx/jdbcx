@@ -139,6 +139,9 @@ jobs:
       fail-fast: false
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
     name: ${{ matrix.dist }} JDK 21 on ${{ matrix.os }}
     steps:
       - name: Check out repository
@@ -195,14 +198,23 @@ jobs:
             **/target/site/jacoco-aggregate
             **/target/site/jacoco-ut
             **/target/site/jacoco-it
-      - name: Analyze
+      - name: Cache SonarQube packages
         if: matrix.dist == 'temurin' && github.repository_owner == 'jdbcx' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
-        run: |
-          find . -type f -name "simplelogger.*" -exec rm -fv '{}' \;
-          mvn --batch-mode org.sonarsource.scanner.maven:sonar-maven-plugin:sonar
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ~/.sonar/cache
+          key: ${{ runner.os }}-sonar
+          restore-keys: ${{ runner.os }}-sonar
+      - uses: SonarSource/sonarqube-auth-action@v1.2
+        id: auth
+        if: matrix.dist == 'temurin' && github.repository_owner == 'jdbcx' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+      - name: SonarQube Scan
+        if: matrix.dist == 'temurin' && github.repository_owner == 'jdbcx' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+        uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16 # v8.5.1
+        with:
+          args: >
+            -Dsonar.organization=jdbcx
+            -Dsonar.projectKey=jdbcx_jdbcx
       - name: Stop shared test environment
         if: always()
         run: ./scripts/test-env.sh down
