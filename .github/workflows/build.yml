@@ -196,14 +196,13 @@ jobs:
             **/target/site/jacoco-ut
             **/target/site/jacoco-it
       - name: Analyze
-        if: matrix.dist == 'temurin' && github.repository_owner == 'jdbcx'
+        if: matrix.dist == 'temurin' && github.repository_owner == 'jdbcx' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
         run: |
           find . -type f -name "simplelogger.*" -exec rm -fv '{}' \;
           mvn --batch-mode org.sonarsource.scanner.maven:sonar-maven-plugin:sonar
-        continue-on-error: true
       - name: Stop shared test environment
         if: always()
         run: ./scripts/test-env.sh down
