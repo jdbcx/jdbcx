@@ -39,3 +39,6 @@ target
 
 .graphify*
 graphify-out
+
+.superpowers
+docs/superpowers

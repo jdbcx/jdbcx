@@ -15,7 +15,7 @@ The server exposes a unified SQL interface across heterogeneous data sources (Cl
 
 - [Direct query](query): Execute SQL immediately and return results. Use `GET /query?q=select+1` or `POST /query` with SQL body. Specify format via `Accept` header or `f` parameter. Returns 200 with result body.
 - [Submit query](submit): Submit a query for later execution. Returns a URL with query ID for result polling. Use `POST /submit` with SQL body.
-- [Async query](async): Execute asynchronously and poll for results. Append `/{queryId}.{format}` to specify format and query ID. If compression is needed, append an additional `.` and compression extension (e.g., `/async/abc123.parquet.gz`). Result is available at the same URL.
+- [Async query](async): Execute asynchronously and poll for results. Append `/{queryId}.{format}` to specify format and query ID. If compression is needed, append an additional `.` and compression extension (e.g., `/async/abc123.parquet.gz`). Result is available at the same URL and can be read once; subsequent reads return 410 Gone instead of re-executing the query.
 - [Batch query](batch): Execute multiple SQL statements. Use `POST /batch` with body containing batched SQL separated by `--;; group`. Returns combined results.
 - [Mutation](mutate): Execute INSERT/UPDATE/DELETE directly. Returns affected row count.
 
@@ -79,14 +79,14 @@ The `Accept-Encoding` header and `c` query parameter use encoding tokens (e.g., 
 | `bz2`         | `bz2`         |                            |
 | `zz`          | `deflate`     |                            |
 
-Compression is available for binary and columnar formats (Parquet, Avro). Text formats do not support server-side compression.
+Compression is natively supported by binary and columnar formats (Parquet, Avro). Text formats are compressed at the stream level, which works for all formats.
 
 ## Authentication
 
-Server authentication is disabled by default. When enabled (`jdbcx.server.auth=true`), requests to query endpoints require an `Authorization: Bearer <token>` header with a JWT token signed by the server secret.
+Server authentication is disabled by default. When enabled (`jdbcx.server.auth=true`), a server secret must also be configured (`jdbcx.server.secret`) — otherwise the server refuses to start, as tokens could be forged without it. Requests to query endpoints (including submit and redirect) require an `Authorization: Bearer <token>` header with a JWT token signed by the server secret. If the token carries a `tenant` (or `tid`) claim, it is bound to the tenant of the request.
 
 The following endpoints do NOT require authentication:
-- [config](config) and all sub-paths
+- [config](config) and data source lists (`config/db`, `config/sql`) — named data source configuration and details (`config/db/{name}` and `config/db/{name}/{detail}`) require authentication, and sensitive values are always masked
 - [metrics](metrics)
 - [llms.txt](llms.txt)
 - [error](error) with query ID appended (e.g., `error/abc123`)
