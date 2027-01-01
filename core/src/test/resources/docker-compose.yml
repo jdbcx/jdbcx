@@ -2,55 +2,55 @@
 # This docker-compose file defines a shared test environment utilized by all modules.
 # Any changes made to this file should be propagated to class BaseIntegrationTest.
 #
+services:
+  # https://hub.docker.com/_/mariadb
+  mariadb:
+    image: mariadb:11
+    environment:
+      MARIADB_ALLOW_EMPTY_ROOT_PASSWORD: "1"
 
-# https://hub.docker.com/_/mariadb
-mariadb:
-  image: mariadb:11
-  environment:
-    MARIADB_ALLOW_EMPTY_ROOT_PASSWORD: "1"
+  # https://hub.docker.com/_/mysql
+  mysql:
+    image: mysql:9
+    environment:
+      MYSQL_ALLOW_EMPTY_PASSWORD: "yes"
 
-# https://hub.docker.com/_/mysql
-mysql:
-  image: mysql:9
-  environment:
-    MYSQL_ALLOW_EMPTY_PASSWORD: "yes"
+  neo4j:
+    image: neo4j:2025.06.2
+    environment:
+      NEO4J_AUTH: none
+      NEO4J_dbms_usage__report_enabled: "false"
+      NEO4J_client_allow__telemetry: "false"
+      NEO4J_initial_dbms_default__database: "neo4j"
 
-neo4j:
-  image: neo4j:2025.06.2
-  environment:
-    NEO4J_AUTH: none
-    NEO4J_dbms_usage__report_enabled: "false"
-    NEO4J_client_allow__telemetry: "false"
-    NEO4J_initial_dbms_default__database: "neo4j"
+  # https://hub.docker.com/_/postgres
+  postgresql:
+    image: postgres:17
+    environment:
+      POSTGRES_HOST_AUTH_METHOD: "trust"
 
-# https://hub.docker.com/_/postgres
-postgresql:
-  image: postgres:17
-  environment:
-    POSTGRES_HOST_AUTH_METHOD: "trust"
+  # https://hub.docker.com/r/clickhouse/clickhouse-server/
+  clickhouse:
+    # 24.3+ has problem dealing with absolute-form in request
+    # See https://github.com/ClickHouse/ClickHouse/issues/58828
+    image: clickhouse/clickhouse-server:23.8
+    links:
+      - mysql
+      - neo4j
+      - postgresql
 
-# https://hub.docker.com/r/clickhouse/clickhouse-server/
-clickhouse:
-  # 24.3+ has problem dealing with absolute-form in request
-  # See https://github.com/ClickHouse/ClickHouse/issues/58828
-  image: clickhouse/clickhouse-server:23.8
-  links:
-    - mysql
-    - neo4j
-    - postgresql
+  # https://hub.docker.com/r/voltrondata/flight-sql
+  flightsql:
+    image: voltrondata/flight-sql:v1.4.1
+    environment:
+      TLS_ENABLED: "0"
+      FLIGHT_PASSWORD: "f"
+      PRINT_QUERIES: "0"
 
-# https://hub.docker.com/r/voltrondata/flight-sql
-flightsql:
-  image: voltrondata/flight-sql:v1.4.1
-  environment:
-    TLS_ENABLED: "0"
-    FLIGHT_PASSWORD: "f"
-    PRINT_QUERIES: "0"
-
-# https://github.com/Shopify/toxiproxy/pkgs/container/toxiproxy
-toxiproxy:
-  # 2.9.0 will somehow end up with the following error on GitHub CI:
-  # Timed out waiting for container port to open (localhost ports: [32769, 32770] should be listening)
-  image: ghcr.io/shopify/toxiproxy:2.12.0
-  links:
-    - clickhouse
+  # https://github.com/Shopify/toxiproxy/pkgs/container/toxiproxy
+  toxiproxy:
+    # 2.9.0 will somehow end up with the following error on GitHub CI:
+    # Timed out waiting for container port to open (localhost ports: [32769, 32770] should be listening)
+    image: ghcr.io/shopify/toxiproxy:2.13.0
+    links:
+      - clickhouse

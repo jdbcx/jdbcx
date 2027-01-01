@@ -91,7 +91,7 @@ public class ArrowSerde implements Serialization {
             case BOOLEAN: {
                 final BitVector vector = new BitVector(f.name(),
                         new FieldType(f.isNullable(), new ArrowType.Bool(), null), allocator);
-                vc = new VectorConsumer(vector, (v, i) -> vector.setSafe(i, v.asInt()));
+                vc = new VectorConsumer(vector, (v, i) -> vector.setSafe(i, v.asBoolean() ? 1 : 0));
                 break;
             }
             case BIT:
@@ -102,7 +102,7 @@ public class ArrowSerde implements Serialization {
                 } else {
                     final BitVector vector = new BitVector(f.name(),
                             new FieldType(f.isNullable(), new ArrowType.Bool(), null), allocator);
-                    vc = new VectorConsumer(vector, (v, i) -> vector.setSafe(i, v.asInt()));
+                    vc = new VectorConsumer(vector, (v, i) -> vector.setSafe(i, v.asBoolean() ? 1 : 0));
                 }
                 break;
             case BINARY:
@@ -171,7 +171,7 @@ public class ArrowSerde implements Serialization {
             case DATE: {
                 final DateDayVector vector = new DateDayVector(f.name(),
                         new FieldType(f.isNullable(), new ArrowType.Date(DateUnit.DAY), null), allocator);
-                vc = new VectorConsumer(vector, (v, i) -> vector.setSafe(i, v.asInt()));
+                vc = new VectorConsumer(vector, (v, i) -> vector.setSafe(i, (int) v.asDate().toEpochDay()));
                 break;
             }
             case TIME:
@@ -224,7 +224,8 @@ public class ArrowSerde implements Serialization {
                     final TimeStampSecVector vector = new TimeStampSecVector(f.name(),
                             new FieldType(f.isNullable(), new ArrowType.Timestamp(TimeUnit.SECOND, tzId), null),
                             allocator);
-                    vc = new VectorConsumer(vector, (v, i) -> vector.setSafe(i, v.asInt()));
+                    vc = new VectorConsumer(vector, (v, i) -> vector.setSafe(i,
+                            Utils.toEpochNanoSeconds(v.asDateTime(), v.getFactory().getZoneOffset()) / 1_000_000_000L));
                 }
                 break;
             case CHAR:

@@ -1,0 +1,27 @@
+#
+# Publishes fixed host ports so all modules can share one test environment.
+# Used by scripts/test-env.sh.
+#
+services:
+  mariadb:
+    ports:
+      - "13306:3306"
+  mysql:
+    ports:
+      - "13307:3306"
+  neo4j:
+    ports:
+      - "17687:7687"
+  postgresql:
+    ports:
+      - "15432:5432"
+  clickhouse:
+    ports:
+      - "18123:8123"
+  flightsql:
+    ports:
+      - "31337:31337"
+  toxiproxy:
+    ports:
+      - "18474:8474"
+      - "18124:8123"

@@ -17,14 +17,18 @@ package io.github.jdbcx;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.OutputStreamWriter;
 import java.io.Reader;
+import java.io.StringReader;
 import java.io.Writer;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
+import java.util.concurrent.CompletionException;
 
 import org.testng.Assert;
 import org.testng.annotations.Test;
@@ -98,5 +102,93 @@ public class StreamTest {
         try (InputStream in = new ByteArrayInputStream(new byte[] { 3, 2, 1, -1, -2, -3 })) {
             Assert.assertEquals(Stream.readAllAsBase64(in), "AwIB//79");
         }
+    }
+
+    @Test(groups = "unit")
+    public void testPipeAsyncAndText() throws IOException {
+        Charset charset = StandardCharsets.UTF_8;
+        String str = "async text";
+        try (InputStream in = new ByteArrayInputStream(str.getBytes(charset));
+                ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+            Assert.assertEquals(Stream.pipeAsync(in, out), str.length());
+            Assert.assertEquals(new String(out.toByteArray(), charset), str);
+        }
+        try (InputStream in = new ByteArrayInputStream(str.getBytes(charset));
+                ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+            Assert.assertEquals(Stream.pipeAsync(in, out, true), str.length());
+            Assert.assertEquals(new String(out.toByteArray(), charset), str);
+        }
+        try (InputStream in = new ByteArrayInputStream(str.getBytes(charset));
+                ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+            Assert.assertEquals(Stream.pipeAsync(in, out, new byte[2], false), str.length());
+            Assert.assertEquals(new String(out.toByteArray(), charset), str);
+        }
+        try (Reader reader = new StringReader(str);
+                ByteArrayOutputStream out = new ByteArrayOutputStream();
+                Writer writer = new OutputStreamWriter(out, charset)) {
+            Assert.assertEquals(Stream.pipeAsync(reader, writer), str.length());
+            Assert.assertEquals(new String(out.toByteArray(), charset), str);
+        }
+        try (Reader reader = new StringReader(str);
+                ByteArrayOutputStream out = new ByteArrayOutputStream();
+                Writer writer = new OutputStreamWriter(out, charset)) {
+            Assert.assertEquals(Stream.pipeAsync(reader, writer, true), str.length());
+            Assert.assertEquals(new String(out.toByteArray(), charset), str);
+        }
+        try (Reader reader = new StringReader(str);
+                ByteArrayOutputStream out = new ByteArrayOutputStream();
+                Writer writer = new OutputStreamWriter(out, charset)) {
+            Assert.assertEquals(Stream.pipeAsync(reader, writer, new char[2], false), str.length());
+            Assert.assertEquals(new String(out.toByteArray(), charset), str);
+        }
+        Assert.assertEquals(Stream.pipe(null, new OutputStreamWriter(new ByteArrayOutputStream())), 0L);
+        Assert.assertEquals(Stream.pipeAsync((InputStream) null, new ByteArrayOutputStream(), new byte[0], false), 0L);
+        Assert.assertThrows(CompletionException.class, () -> Stream.pipeAsync(new InputStream() {
+            @Override
+            public int read() throws IOException {
+                throw new IOException("fail");
+            }
+        }, new ByteArrayOutputStream(), null, false));
+    }
+
+    @Test(groups = "unit")
+    public void testReadAllAsStringAndWriteAll() throws IOException {
+        Assert.assertEquals(Stream.readAllAsString((InputStream) null), "");
+        Assert.assertEquals(Stream.readAllAsString((Reader) null), "");
+        Charset charset = StandardCharsets.UTF_8;
+        String str = "hello 世界";
+        try (InputStream in = new ByteArrayInputStream(str.getBytes(charset))) {
+            Assert.assertEquals(Stream.readAllAsString(in), str);
+        }
+        try (InputStream in = new ByteArrayInputStream(str.getBytes(charset))) {
+            Assert.assertEquals(Stream.readAllAsString(in, charset), str);
+        }
+
+        try (ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+            Stream.writeAll(out, new ByteArrayInputStream(str.getBytes(charset)));
+            Assert.assertEquals(new String(out.toByteArray(), charset), str);
+        }
+        try (ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+            Stream.writeAll(out, new StringReader(str));
+            Assert.assertEquals(new String(out.toByteArray(), charset), str);
+        }
+        try (ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+            Stream.writeAll(out, str);
+            Assert.assertEquals(new String(out.toByteArray(), charset), str);
+        }
+        try (ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+            Stream.writeAll(out, null);
+            Assert.assertEquals(out.size(), 0);
+        }
+        File file = new File("target/stream-test.tmp");
+        file.getParentFile().mkdirs();
+        try (FileOutputStream out = new FileOutputStream(file)) {
+            out.write(str.getBytes(charset));
+        }
+        try (ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+            Stream.writeAll(out, file);
+            Assert.assertEquals(new String(out.toByteArray(), charset), str);
+        }
+        Assert.assertTrue(file.delete());
     }
 }

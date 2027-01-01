@@ -29,7 +29,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
       - name: Check out PR
@@ -38,21 +38,23 @@ jobs:
             origin pull/${{ github.event.inputs.pr }}/merge:merged-pr && git checkout merged-pr
         if: github.event.inputs.pr != ''
       - name: Set up QEMU
-        uses: docker/setup-qemu-action@v3
+        uses: docker/setup-qemu-action@v4
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
+        uses: docker/setup-buildx-action@v4
       - name: Login to DockerHub
-        uses: docker/login-action@v3
+        uses: docker/login-action@v4
         with:
           username: ${{ secrets.DOCKER_HUB_USER }}
           password: ${{ secrets.DOCKER_HUB_PASSWD }}
       - name: Build and Push Base Image
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: .
           file: ./Dockerfile.base
           platforms: linux/amd64,linux/arm64
           push: true
+          cache-from: type=gha,scope=jdbcx-base
+          cache-to: type=gha,mode=max,scope=jdbcx-base
           build-args: |
             JDBCX_VERSION=${{ github.event.inputs.major }}.${{ github.event.inputs.minor }}.${{ github.event.inputs.patch }}
           tags: |
@@ -61,24 +63,34 @@ jobs:
             ${{ github.event.inputs.owner }}/jdbcx:base-${{ github.event.inputs.major }}.${{ github.event.inputs.minor }}
             ${{ github.event.inputs.owner }}/jdbcx:base-${{ github.event.inputs.major }}.${{ github.event.inputs.minor }}.${{ github.event.inputs.patch }}
       - name: Build and Push Minimal Image
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: .
           file: ./Dockerfile
           platforms: linux/amd64,linux/arm64
           push: true
+          cache-from: type=gha,scope=jdbcx-minimal
+          cache-to: type=gha,mode=max,scope=jdbcx-minimal
           tags: |
             ${{ github.event.inputs.owner }}/jdbcx:latest
             ${{ github.event.inputs.owner }}/jdbcx:${{ github.event.inputs.major }}
             ${{ github.event.inputs.owner }}/jdbcx:${{ github.event.inputs.major }}.${{ github.event.inputs.minor }}
             ${{ github.event.inputs.owner }}/jdbcx:${{ github.event.inputs.major }}.${{ github.event.inputs.minor }}.${{ github.event.inputs.patch }}
       - name: Build and Push Full Image
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: .
           file: ./Dockerfile.full
           platforms: linux/amd64,linux/arm64
           push: true
+          cache-from: type=gha,scope=jdbcx-full
+          cache-to: type=gha,mode=max,scope=jdbcx-full
+          tags: |
+            ${{ github.event.inputs.owner }}/jdbcx:full
+            ${{ github.event.inputs.owner }}/jdbcx:full-${{ github.event.inputs.major }}
+            ${{ github.event.inputs.owner }}/jdbcx:full-${{ github.event.inputs.major }}.${{ github.event.inputs.minor }}
+            ${{ github.event.inputs.owner }}/jdbcx:full-${{ github.event.inputs.major }}.${{ github.event.inputs.minor }}.${{ github.event.inputs.patch }}
+
           tags: |
             ${{ github.event.inputs.owner }}/jdbcx:full
             ${{ github.event.inputs.owner }}/jdbcx:full-${{ github.event.inputs.major }}

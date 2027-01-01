@@ -7,7 +7,6 @@ JDBCX extends JDBC with multi-language queries, dynamic query substitution, and 
 - `core/` — `jdbcx-core`: shared library (data formats, compression, interpreters, query parsing)
 - `driver/` — `jdbcx-driver`: JDBC wrapper driver; shades and relocates core/gson/jjwt/jmespath into `io.github.jdbcx.internal.*`
 - `server/` — `jdbcx-server`: standalone HTTP bridge server (bundles the driver)
-- `third-party-libs/` — repacked MCP SDK stub (`io.modelcontextprotocol`), published as a separate artifact
 
 ## Build & Test
 

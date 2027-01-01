@@ -18,6 +18,7 @@ package io.github.jdbcx.format;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.nio.ByteBuffer;
 import java.util.List;
 import java.util.Properties;
 
@@ -89,6 +90,9 @@ public class AvroSerde implements Serialization {
                     fieldAssembler = newField(builder, Schema.Type.BOOLEAN, f.isNullable());
                     break;
                 case BIT:
+                    fieldAssembler = newField(builder, f.precision() > 1 ? Schema.Type.BYTES : Schema.Type.BOOLEAN,
+                            f.isNullable());
+                    break;
                 case BLOB:
                 case BINARY:
                 case VARBINARY:
@@ -173,13 +177,22 @@ public class AvroSerde implements Serialization {
     static Object getValue(Schema schema, DecimalConversion decimalConverter, Field f, Value v) {
         final Object value;
         switch (f.type()) {
+            case BIT:
+                value = f.precision() > 1 ? ByteBuffer.wrap(v.asBinary()) : v.asBoolean();
+                break;
+            case BINARY:
+            case VARBINARY:
+            case LONGVARBINARY:
+            case BLOB:
+                value = ByteBuffer.wrap(v.asBinary());
+                break;
             case DATE:
-                value = v.asInt();
+                value = (int) v.asDate().toEpochDay();
                 break;
             case TIME:
             case TIME_WITH_TIMEZONE:
-                value = f.scale() > 3 ? v.asTime().toNanoOfDay() / 1_000L
-                        : (int) (v.asTime().toNanoOfDay() / 1_000_000L);
+                value = f.scale() > 3 ? (Object) Long.valueOf(v.asTime().toNanoOfDay() / 1_000L)
+                        : (Object) Integer.valueOf((int) (v.asTime().toNanoOfDay() / 1_000_000L));
                 break;
             case TIMESTAMP:
             case TIMESTAMP_WITH_TIMEZONE:
@@ -187,18 +200,8 @@ public class AvroSerde implements Serialization {
                         / (f.scale() > 3 ? 1_000L : 1_000_000L);
                 break;
             case TINYINT:
-                if (f.isSigned()) {
-                    value = v.asByte();
-                } else {
-                    value = v.asShort();
-                }
-                break;
             case SMALLINT:
-                if (f.isSigned()) {
-                    value = v.asShort();
-                } else {
-                    value = v.asInt();
-                }
+                value = v.asInt();
                 break;
             case INTEGER:
                 if (f.isSigned()) {

@@ -317,9 +317,8 @@ public final class McpSupport {
             if (Checker.isNullOrEmpty(serverKey)) {
                 transport = builder.build();
             } else {
-                transport = builder.customizeRequest(b -> b.header(WebExecutor.HEADER_AUTHORIZATION,
-                        WebExecutor.AUTH_SCHEME_BEARER + serverKey))
-                        .build();
+                transport = builder.httpRequestCustomizer((requestBuilder, method, uri, body, context) -> requestBuilder
+                        .header(WebExecutor.HEADER_AUTHORIZATION, WebExecutor.AUTH_SCHEME_BEARER + serverKey)).build();
             }
         } else {
             throw new SQLException(

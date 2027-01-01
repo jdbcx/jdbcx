@@ -241,6 +241,14 @@ mysql.server=localhost:3306
 postgresql.server=localhost:5432
 ```
 
+To start one shared environment for all modules and run tests against it:
+
+```bash
+./scripts/test-env.sh up
+JDBCX_TEST_PROPERTIES=$PWD/.test-env.properties mvn install
+./scripts/test-env.sh down
+```
+
 ## Performance
 
 ### Test Environment

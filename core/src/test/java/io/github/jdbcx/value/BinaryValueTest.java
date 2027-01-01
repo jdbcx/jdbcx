@@ -20,8 +20,9 @@ import java.io.InputStream;
 import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.time.format.DateTimeParseException;
+import java.util.Arrays;
 
-import org.junit.Assert;
+import org.testng.Assert;
 import org.testng.annotations.Test;
 
 import com.mysql.cj.Constants;
@@ -81,10 +82,10 @@ public class BinaryValueTest extends BaseValueTest {
                 "''" // SQL Expression
         );
 
-        Assert.assertArrayEquals(
+        Assert.assertTrue(Arrays.equals(
                 BinaryValue.of(ValueFactory.getInstance(), false,
                         is = new ByteArrayInputStream(bytes = new byte[] { 0x31 })).asBinary(),
-                bytes);
+                bytes));
         Assert.assertEquals(
                 BinaryValue.of(ValueFactory.getInstance(), false, is = new ByteArrayInputStream(bytes)).isInfinity(),
                 false);
@@ -137,10 +138,10 @@ public class BinaryValueTest extends BaseValueTest {
                         .toSqlExpression(),
                 "'31'");
 
-        Assert.assertArrayEquals(
+        Assert.assertTrue(Arrays.equals(
                 BinaryValue.of(ValueFactory.getInstance(), false,
                         is = new ByteArrayInputStream(bytes = new byte[] { 0x2D, 0x32 })).asBinary(),
-                bytes);
+                bytes));
         Assert.assertEquals(
                 BinaryValue.of(ValueFactory.getInstance(), false, is = new ByteArrayInputStream(bytes)).asString(),
                 "-2");

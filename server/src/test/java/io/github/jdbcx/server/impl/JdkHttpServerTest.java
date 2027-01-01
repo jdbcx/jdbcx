@@ -30,22 +30,23 @@ import io.github.jdbcx.server.BaseBridgeServerTest;
 public class JdkHttpServerTest extends BaseBridgeServerTest {
     public JdkHttpServerTest() {
         super();
+    }
 
+    @BeforeClass(groups = { "integration" })
+    protected void startServer() {
         Properties props = new Properties();
         Option.CONFIG_PATH.setJdbcxValue(props, "target/test-classes/test-config.properties");
         Option.SERVER_URL.setJdbcxValue(props, getServerUrl());
         JdkHttpServer.OPTION_DATASOURCE_CONFIG.setJdbcxValue(props, "target/test-classes/test-datasource.properties");
         server = new JdkHttpServer(props);
-    }
-
-    @BeforeClass(groups = { "integration" })
-    protected void startServer() {
         server.start();
     }
 
     @AfterClass(groups = { "integration" })
     protected void stopServer() {
-        server.stop();
+        if (server != null) {
+            server.stop();
+        }
     }
 
     @Test(groups = { "integration" })

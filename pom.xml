@@ -81,82 +81,83 @@
         <ccc.src.dir>${project.build.directory}/generated-sources/ccc</ccc.src.dir>
 
         <arrow.version>18.3.0</arrow.version>
-        <avro.version>1.12.1</avro.version>
+        <avro.version>1.12.2</avro.version>
         <brotli.version>0.1.2</brotli.version>
-        <brotli4j.version>1.23.0</brotli4j.version>
-        <bson.version>5.7.0</bson.version>
-        <caffeine.version>3.2.3</caffeine.version>
+        <brotli4j.version>1.24.0</brotli4j.version>
+        <bson.version>5.17.0</bson.version>
+        <caffeine.version>3.3.1</caffeine.version>
         <clickhouse.version>0.4.6</clickhouse.version>
-        <codec.version>1.22.0</codec.version>
-        <collections.version>4.5.0</collections.version>
+        <codec.version>1.23.0</codec.version>
+        <collections.version>4.6.0</collections.version>
         <compress.version>1.28.0</compress.version>
         <!--
             wget https://parsers.org/download/congocc.jar
             mvn install:install-file -Dfile=congocc.jar -DgroupId=org.parsers -DartifactId=congocc -Dversion=0.0.1 -Dpackaging=jar
         -->
         <congocc.version>0.0.1</congocc.version>
-        <dnsjava.version>3.6.4</dnsjava.version>
-        <duckdb.version>1.5.2.1</duckdb.version>
-        <graphql.version>26.0</graphql.version>
-        <groovy.version>5.0.5</groovy.version>
-        <gson.version>2.14.0</gson.version>
-        <hadoop.version>3.4.3</hadoop.version>
-        <hikaricp.version>7.0.2</hikaricp.version>
-        <jackson.version>2.18.7</jackson.version>
+        <dnsjava.version>3.7.1</dnsjava.version>
+        <duckdb.version>2.0.1.0</duckdb.version>
+        <graphql.version>26.2</graphql.version>
+        <groovy.version>6.0.2</groovy.version>
+        <gson.version>2.15.0</gson.version>
+        <hadoop.version>3.5.0</hadoop.version>
+        <hikaricp.version>7.1.0</hikaricp.version>
+        <jackson.version>2.23.1</jackson.version>
+        <jackson-annotations.version>2.23</jackson-annotations.version>
         <janino.version>3.1.12</janino.version>
-        <jctools.version>4.0.6</jctools.version>
+        <jctools.version>4.0.7</jctools.version>
         <jmespath.version>0.6.0</jmespath.version>
         <jmh.version>1.37</jmh.version>
         <jjwt.version>0.13.0</jjwt.version>
-        <lz4.version>1.11.0</lz4.version>
-        <mariadb.version>3.5.8</mariadb.version>
-        <micrometer.version>1.16.5</micrometer.version>
-        <msgpack.version>0.9.11</msgpack.version>
-        <mysql.version>9.7.0</mysql.version>
-        <neo4j.version>6.12.2</neo4j.version>
-        <parquet.version>1.17.0</parquet.version>
-        <postgresql.version>42.7.11</postgresql.version>
-        <repacked.version>1.1.1</repacked.version>
-        <reactor.version>3.8.5</reactor.version>
-        <sqlite.version>3.53.0.0</sqlite.version>
-        <rhino.version>1.9.1</rhino.version>
-        <roaring-bitmap.version>1.6.14</roaring-bitmap.version>
-        <slf4j.version>2.0.17</slf4j.version>
-        <snappy.version>1.1.10.8</snappy.version>
-        <xz.version>1.12</xz.version>
-        <zstd-jni.version>1.5.7-8</zstd-jni.version>
-        <testcontainers.version>1.21.4</testcontainers.version>
-        <testng.version>7.12.0</testng.version>
+        <lz4.version>1.17.1</lz4.version>
+        <mariadb.version>4.0.0</mariadb.version>
+        <mcp.version>2.2.1</mcp.version>
+        <micrometer.version>1.18.1</micrometer.version>
+        <msgpack.version>0.9.15</msgpack.version>
+        <mysql.version>26.10.0</mysql.version>
+        <neo4j.version>6.17.0</neo4j.version>
+        <parquet.version>1.18.2</parquet.version>
+        <postgresql.version>42.7.15</postgresql.version>
+        <reactor.version>3.9.1</reactor.version>
+        <sqlite.version>3.55.0.0</sqlite.version>
+        <rhino.version>1.9.3</rhino.version>
+        <roaring-bitmap.version>2.0.0</roaring-bitmap.version>
+        <slf4j.version>2.0.20</slf4j.version>
+        <snappy.version>1.1.10.13</snappy.version>
+        <xz.version>1.13</xz.version>
+        <zstd-jni.version>1.6.0-3</zstd-jni.version>
+        <testcontainers.version>2.0.5</testcontainers.version>
+        <testng.version>7.13.0</testng.version>
 
         <shade.base>${project.groupId}.internal</shade.base>
 
         <antrun-plugin.version>3.2.0</antrun-plugin.version>
         <assembly-plugin.version>3.8.0</assembly-plugin.version>
         <clean-plugin.version>3.5.0</clean-plugin.version>
-        <compiler-plugin.version>3.14.1</compiler-plugin.version>
-        <dependency-plugin.version>3.9.0</dependency-plugin.version>
-        <deploy-plugin.version>3.1.4</deploy-plugin.version>
-        <enforcer-plugin.version>3.6.2</enforcer-plugin.version>
-        <exec-plugin.version>3.6.3</exec-plugin.version>
-        <failsafe-plugin.version>3.5.4</failsafe-plugin.version>
-        <flatten-plugin.version>1.7.3</flatten-plugin.version>
-        <git-plugin.version>9.0.2</git-plugin.version>
+        <compiler-plugin.version>3.16.0</compiler-plugin.version>
+        <dependency-plugin.version>3.11.0</dependency-plugin.version>
+        <deploy-plugin.version>3.2.0</deploy-plugin.version>
+        <enforcer-plugin.version>3.8.0</enforcer-plugin.version>
+        <exec-plugin.version>3.8.0</exec-plugin.version>
+        <failsafe-plugin.version>3.7.0</failsafe-plugin.version>
+        <flatten-plugin.version>1.10.2</flatten-plugin.version>
+        <git-plugin.version>10.1.1</git-plugin.version>
         <gpg-plugin.version>3.2.8</gpg-plugin.version>
-        <helper-plugin.version>3.6.1</helper-plugin.version>
-        <jacoco-plugin.version>0.8.14</jacoco-plugin.version>
-        <jar-plugin.version>3.5.0</jar-plugin.version>
+        <helper-plugin.version>3.9.0</helper-plugin.version>
+        <jacoco-plugin.version>0.8.16</jacoco-plugin.version>
+        <jar-plugin.version>3.5.1</jar-plugin.version>
         <javadoc-plugin.version>3.12.0</javadoc-plugin.version>
-        <license-plugin.version>5.0.0</license-plugin.version>
-        <native-plugin.version>0.11.3</native-plugin.version>
+        <license-plugin.version>5.1.2</license-plugin.version>
+        <native-plugin.version>1.1.21</native-plugin.version>
         <notice-plugin.version>2.0.0</notice-plugin.version>
         <os-plugin.version>1.7.1</os-plugin.version>
-        <resources-plugin.version>3.4.0</resources-plugin.version>
-        <shade-plugin.version>3.6.1</shade-plugin.version>
-        <sonatype-plugin.version>0.10.0</sonatype-plugin.version>
-        <source-plugin.version>3.4.0</source-plugin.version>
-        <surefire-plugin.version>3.5.4</surefire-plugin.version>
-        <toolchains-plugin.version>3.2.0</toolchains-plugin.version>
-        <versions-plugin.version>2.20.1</versions-plugin.version>
+        <resources-plugin.version>3.5.0</resources-plugin.version>
+        <shade-plugin.version>3.6.2</shade-plugin.version>
+        <sonatype-plugin.version>0.12.0</sonatype-plugin.version>
+        <source-plugin.version>3.5.0</source-plugin.version>
+        <surefire-plugin.version>3.7.0</surefire-plugin.version>
+        <toolchains-plugin.version>3.3.0</toolchains-plugin.version>
+        <versions-plugin.version>2.26.0</versions-plugin.version>
 
         <minJdk>8</minJdk>
         <skipTests>false</skipTests>
@@ -311,15 +312,19 @@
                 <version>${micrometer.version}</version>
             </dependency>
             <dependency>
-                <groupId>io.github.jdbcx</groupId>
-                <artifactId>io.modelcontextprotocol</artifactId>
-                <version>${repacked.version}</version>
-                <exclusions>
-                    <exclusion>
-                        <groupId>*</groupId>
-                        <artifactId>*</artifactId>
-                    </exclusion>
-                </exclusions>
+                <groupId>io.modelcontextprotocol.sdk</groupId>
+                <artifactId>mcp-core</artifactId>
+                <version>${mcp.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.modelcontextprotocol.sdk</groupId>
+                <artifactId>mcp-json-jackson2</artifactId>
+                <version>${mcp.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.fasterxml.jackson.core</groupId>
+                <artifactId>jackson-annotations</artifactId>
+                <version>${jackson-annotations.version}</version>
             </dependency>
             <dependency>
                 <groupId>commons-codec</groupId>
@@ -633,7 +638,7 @@
             </dependency>
             <dependency>
                 <groupId>org.testcontainers</groupId>
-                <artifactId>toxiproxy</artifactId>
+                <artifactId>testcontainers-toxiproxy</artifactId>
                 <version>${testcontainers.version}</version>
             </dependency>
             <dependency>
@@ -1174,10 +1179,12 @@
             </activation>
             <properties>
                 <arrow.version>15.0.2</arrow.version>
-                <avro.version>1.11.3</avro.version>
-                <caffeine.version>2.9.2</caffeine.version>
-                <groovy.version>4.0.29</groovy.version>
+                <avro.version>1.11.5</avro.version>
+                <caffeine.version>2.9.3</caffeine.version>
+                <groovy.version>4.0.34</groovy.version>
+                <hadoop.version>3.4.3</hadoop.version>
                 <hikaricp.version>4.0.3</hikaricp.version>
+                <mariadb.version>3.5.11</mariadb.version>
                 <parquet.version>1.16.0</parquet.version>
                 <rhino.version>1.7.15</rhino.version>
                 <testng.version>7.5.1</testng.version>

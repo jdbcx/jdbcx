@@ -22,7 +22,7 @@ jobs:
     timeout-minutes: 60
     steps:
       - name: Check out Git repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
           ref: ${{ env.JDBCX_BRANCH }}
@@ -32,7 +32,7 @@ jobs:
             origin pull/${{ github.event.inputs.pr }}/merge:merged-pr && git checkout merged-pr
         if: github.event.inputs.pr != ''
       - name: Install JDK and Maven
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
           distribution: "temurin"
           java-version: |
@@ -69,7 +69,7 @@ jobs:
             -e 's|${parent.groupId}|io.github.jdbcx|g' -e 's|${project.parent.groupId}|io.github.jdbcx|g' '{}' \;
           find . -type f -name "simplelogger.*" -exec rm -fv '{}' \;
       - name: Release Snapshot
-        run: mvn -q --batch-mode deploy -Prelease
+        run: mvn -q --batch-mode -DskipTests deploy -Prelease
         env:
           MAVEN_USERNAME: ${{ secrets.SONATYPE_USER }}
           MAVEN_CENTRAL_TOKEN: ${{ secrets.SONATYPE_PASSWD }}
@@ -80,43 +80,53 @@ jobs:
             server/target/jdbcx-server-*-dependencies.tar.gz docker/app/. \
           && sed -i -e 's|:base|:base-${{ env.JDBCX_VERSION }}-nightly|' Dockerfile Dockerfile.full
       - name: Set up QEMU
-        uses: docker/setup-qemu-action@v3
+        uses: docker/setup-qemu-action@v4
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
+        uses: docker/setup-buildx-action@v4
       - name: Login to DockerHub
-        uses: docker/login-action@v3
+        uses: docker/login-action@v4
         with:
           username: ${{ secrets.DOCKER_HUB_USER }}
           password: ${{ secrets.DOCKER_HUB_PASSWD }}
       - name: Build and Push Base Image
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: .
           file: ./Dockerfile.base
           platforms: linux/amd64,linux/arm64
           push: true
+          cache-from: type=gha,scope=jdbcx-base
+          cache-to: type=gha,mode=max,scope=jdbcx-base
           build-args: |
             JDBCX_VERSION=${{ env.JDBCX_VERSION }}-SNAPSHOT
           tags: |
             jdbcx/jdbcx:base-nightly
             jdbcx/jdbcx:base-${{ env.JDBCX_VERSION }}-nightly
       - name: Build and Push Minimal Image
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: .
           file: ./Dockerfile
           platforms: linux/amd64,linux/arm64
           push: true
+          cache-from: type=gha,scope=jdbcx-minimal
+          cache-to: type=gha,mode=max,scope=jdbcx-minimal
           tags: |
             jdbcx/jdbcx:nightly
             jdbcx/jdbcx:${{ env.JDBCX_VERSION }}-nightly
       - name: Build and Push Full Image
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: .
           file: ./Dockerfile.full
           platforms: linux/amd64,linux/arm64
           push: true
+          cache-from: type=gha,scope=jdbcx-full
+          cache-to: type=gha,mode=max,scope=jdbcx-full
+          tags: |
+            jdbcx/jdbcx:full-nightly
+            jdbcx/jdbcx:full-${{ env.JDBCX_VERSION }}-nightly
+
           tags: |
             jdbcx/jdbcx:full-nightly
             jdbcx/jdbcx:full-${{ env.JDBCX_VERSION }}-nightly

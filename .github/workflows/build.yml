@@ -38,7 +38,7 @@ jobs:
     name: Compile using JDK 8
     steps:
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
       - name: Check out PR
@@ -47,21 +47,27 @@ jobs:
             origin pull/${{ github.event.inputs.pr }}/merge:merged-pr && git checkout merged-pr
         if: github.event.inputs.pr != ''
       - name: Install JDK 8 and Maven
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
           distribution: "temurin"
           java-version: 8
           cache: "maven"
+      - name: Start shared test environment
+        run: ./scripts/test-env.sh up
       - name: Build and install libraries
         run: mvn --batch-mode --show-version --strict-checksums -Dj8 install
+        env:
+          JDBCX_TEST_PROPERTIES: ${{ github.workspace }}/.test-env.properties
+      - name: Stop shared test environment
+        if: always()
+        run: ./scripts/test-env.sh down
 
   test-docker:
-    needs: compile
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
       - name: Check out PR
@@ -70,7 +76,7 @@ jobs:
             origin pull/${{ github.event.inputs.pr }}/merge:merged-pr && git checkout merged-pr
         if: github.event.inputs.pr != ''
       - name: Install JDK 21 and Maven
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
           distribution: "temurin"
           java-version: 21
@@ -81,22 +87,46 @@ jobs:
           && mv -fv server/target/jdbcx-server-*-SNAPSHOT.jar \
             server/target/jdbcx-server-*-dependencies.tar.gz docker/app/. \
           && sed -i -e 's|:base|:ci|' Dockerfile Dockerfile.full
-      - name: Set up QEMU
-        uses: docker/setup-qemu-action@v3
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
-      - name: Build & Test Docker Images
+        uses: docker/setup-buildx-action@v4
+      - name: Build base image
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: ./Dockerfile.base
+          load: true
+          tags: jdbcx/jdbcx:ci
+          build-args: |
+            JDBCX_VERSION=latest
+          cache-from: type=gha,scope=jdbcx-base
+          cache-to: type=gha,mode=max,scope=jdbcx-base
+      - name: Build minimal image
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: ./Dockerfile
+          load: true
+          tags: jdbcx:minimal
+          cache-from: type=gha,scope=jdbcx-minimal
+          cache-to: type=gha,mode=max,scope=jdbcx-minimal
+      - name: Test minimal image
         run: |
-          docker build --build-arg JDBCX_VERSION=latest -f ./Dockerfile.base -t jdbcx/jdbcx:ci . \
-          && docker build -t jdbcx:minimal . && echo "Testing [jdbcx:minimal]..." \
-          && docker run --rm jdbcx:minimal 'jdbcx:sqlite::memory:' \
-            'select {{script:1}}, {{shell:echo 2}}, {{db:select 3}}, {{prql(exec.error=warn):7}}' \
-          && docker build -f ./Dockerfile.full -t jdbcx:full . \
-          && echo "Testing [jdbcx:full]..." \
-          && docker run --rm jdbcx:full 'jdbcx:' '{{ mcp(cmd=npx,args=@modelcontextprotocol/server-everything,target=prompt) }}'
+          docker run --rm jdbcx:minimal 'jdbcx:sqlite::memory:' \
+            'select {{script:1}}, {{shell:echo 2}}, {{db:select 3}}, {{prql(exec.error=warn):7}}'
+      - name: Build full image
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: ./Dockerfile.full
+          load: true
+          tags: jdbcx:full
+          cache-from: type=gha,scope=jdbcx-full
+          cache-to: type=gha,mode=max,scope=jdbcx-full
+      - name: Test full image
+        run: |
+          docker run --rm jdbcx:full 'jdbcx:' '{{ mcp(cmd=npx,args=@modelcontextprotocol/server-everything,target=prompt) }}'
 
   test-jdk21-linux:
-    needs: compile
     strategy:
       matrix:
         # https://whichjdk.com/
@@ -109,7 +139,7 @@ jobs:
     name: ${{ matrix.dist }} JDK 21 on ${{ matrix.os }}
     steps:
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
       - name: Check out PR
@@ -118,7 +148,7 @@ jobs:
             origin pull/${{ github.event.inputs.pr }}/merge:merged-pr && git checkout merged-pr
         if: github.event.inputs.pr != ''
       - name: Install JDK 21 and Maven
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
           distribution: ${{ matrix.dist }}
           java-version: 21
@@ -141,19 +171,49 @@ jobs:
             </toolchain>
           </toolchains>
           EOF
+      - name: Start shared test environment
+        run: ./scripts/test-env.sh up
+      - name: Test libraries with coverage
+        if: matrix.dist == 'temurin' && github.repository_owner == 'jdbcx'
+        run: mvn --batch-mode --show-version --strict-checksums -Panalysis verify
+        env:
+          JDBCX_TEST_PROPERTIES: ${{ github.workspace }}/.test-env.properties
       - name: Test libraries
+        if: matrix.dist != 'temurin' || github.repository_owner != 'jdbcx'
         run: mvn --batch-mode --show-version --strict-checksums install
+        env:
+          JDBCX_TEST_PROPERTIES: ${{ github.workspace }}/.test-env.properties
+      - name: Upload coverage reports
+        if: matrix.dist == 'temurin' && github.repository_owner == 'jdbcx'
+        uses: actions/upload-artifact@v7
+        with:
+          name: coverage-reports
+          path: |
+            **/target/site/jacoco-aggregate
+            **/target/site/jacoco-ut
+            **/target/site/jacoco-it
+      - name: Analyze
+        if: matrix.dist == 'temurin' && github.repository_owner == 'jdbcx'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        run: |
+          find . -type f -name "simplelogger.*" -exec rm -fv '{}' \;
+          mvn --batch-mode org.sonarsource.scanner.maven:sonar-maven-plugin:sonar
+        continue-on-error: true
+      - name: Stop shared test environment
+        if: always()
+        run: ./scripts/test-env.sh down
       - name: Upload test results
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         if: failure()
         with:
-          name: result ${{ github.job }}
+          name: result ${{ github.job }} ${{ matrix.dist }}
           path: |
             **/target/failsafe-reports
             **/target/surefire-reports
 
   test-jdk21-osx-win:
-    needs: compile
     strategy:
       matrix:
         dist: ["corretto", "liberica", "microsoft", "temurin", "zulu"]
@@ -164,7 +224,7 @@ jobs:
     name: ${{ matrix.dist }} JDK 21 on ${{ matrix.os }}
     steps:
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
       - name: Check out PR
@@ -173,7 +233,7 @@ jobs:
             origin pull/${{ github.event.inputs.pr }}/merge:merged-pr && git checkout merged-pr
         if: github.event.inputs.pr != ''
       - name: Install JDK 21 and Maven
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
           distribution: ${{ matrix.dist }}
           java-version: 21
@@ -200,10 +260,10 @@ jobs:
         # skip integration due to poor support of docker
         run: mvn --batch-mode --show-version --strict-checksums -DskipITs install
       - name: Upload test results
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         if: failure()
         with:
-          name: result ${{ github.job }}
+          name: result ${{ github.job }} ${{ matrix.dist }} ${{ matrix.os }}
           path: |
             **/target/failsafe-reports
             **/target/surefire-reports
