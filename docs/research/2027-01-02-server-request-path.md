@@ -39,8 +39,8 @@ Observations at commit `93196cf`:
 
 Implementation check:
 
-- Seven local HTTP behavior tests and four router tests were added. `mvn -pl server test` passes 23/23 unit tests, up from 12; the HTTP test class runs in about 0.15 seconds without Docker.
-- The same seven HTTP behavior tests passed before the refactor and after it.
+- Ten local HTTP behavior tests and four router tests were added. `mvn -pl server test` and `mvn -Dj8 -pl server test` pass 26/26 unit tests, up from 12; the HTTP test class runs in under 2 seconds without Docker.
+- The original seven HTTP behavior tests passed before the refactor and after it; the added tests cover secret routes, authorization, overload, and cached query errors.
 - `mvn -pl server verify` ran 73 integration tests: 26 passed and 47 container-backed query cases errored with connection refused against local Docker services; none of the errors were request-path tests. CI still needs to confirm the full suite.
 
 ## Verdict and next step

@@ -15,6 +15,7 @@
  */
 package io.github.jdbcx.server;
 
+import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -30,9 +31,11 @@ import org.testng.annotations.AfterClass;
 import org.testng.annotations.BeforeClass;
 import org.testng.annotations.Test;
 
+import io.github.jdbcx.ConfigManager;
 import io.github.jdbcx.Option;
 import io.github.jdbcx.Stream;
 import io.github.jdbcx.Utils;
+import io.github.jdbcx.ValueFactory;
 import io.github.jdbcx.server.impl.JdkHttpServer;
 
 public class RequestPathTest {
@@ -43,10 +46,7 @@ public class RequestPathTest {
 
     @BeforeClass(groups = { "unit" })
     public void startServer() throws IOException {
-        final int port;
-        try (ServerSocket socket = new ServerSocket(0)) {
-            port = socket.getLocalPort();
-        }
+        final int port = freePort();
 
         Properties props = new Properties();
         Option.CONFIG_PATH.setJdbcxValue(props, "target/test-classes/test-config.properties");
@@ -200,6 +200,101 @@ public class RequestPathTest {
 
         response = request("GET", "async?q=" + Utils.encode("select * from missing_table"), null);
         Assert.assertEquals(response.code, HttpURLConnection.HTTP_INTERNAL_ERROR);
+
+        response = request("GET", "async/fail-job.csv?q=" + Utils.encode("select * from missing_table"), null);
+        Assert.assertEquals(response.code, HttpURLConnection.HTTP_INTERNAL_ERROR);
+        response = request("GET", "error/fail-job", null);
+        Assert.assertEquals(response.code, HttpURLConnection.HTTP_OK);
+        Assert.assertEquals(response.header("Content-Type"), "text/plain");
+        Assert.assertTrue(response.body.contains("missing_table"), "Should return the cached query error");
+    }
+
+    @Test(groups = { "unit" })
+    public void testSecretRoutes() throws Exception {
+        Response response = request("POST", "encrypt", "{\"a\":\"123\"}");
+        Assert.assertEquals(response.code, HttpURLConnection.HTTP_BAD_REQUEST);
+
+        response = request("POST", "encrypt", "{\"a\":\"123\"}", "x-tenant-id", "tenant1");
+        Assert.assertEquals(response.code, HttpURLConnection.HTTP_OK);
+        Assert.assertEquals(response.header("Content-Type"), "application/json");
+        Map<String, String> encrypted = ValueFactory.flatMapFromJson(response.body);
+        Assert.assertEquals(encrypted.size(), 1);
+        Assert.assertNotNull(encrypted.get("a.encrypted"));
+
+        response = request("POST", "register", response.body, "x-tenant-id", "tenant1");
+        Assert.assertEquals(response.code, HttpURLConnection.HTTP_OK);
+        Assert.assertEquals(response.header("Content-Type"), "application/json");
+        Assert.assertEquals(response.body, "");
+
+        response = request("POST", "register", "{}");
+        Assert.assertEquals(response.code, HttpURLConnection.HTTP_BAD_REQUEST);
+    }
+
+    @Test(groups = { "unit" })
+    public void testOverload() throws Exception {
+        final int permits = server.querySemaphore.availablePermits();
+        Assert.assertTrue(permits > 0);
+        server.querySemaphore.acquire(permits);
+        try {
+            Response response = request("GET", "query?q=" + Utils.encode("select 1"), null);
+            Assert.assertEquals(response.code, BridgeServer.TOO_MANY_REQUESTS);
+            Assert.assertEquals(response.body, BridgeServer.OVERLOAD_MSG);
+        } finally {
+            server.querySemaphore.release(permits);
+        }
+    }
+
+    @Test(groups = { "unit" })
+    public void testAuthAndAuthorization() throws Exception {
+        final int port = freePort();
+        final String authBaseUrl = "http://127.0.0.1:" + port + CONTEXT;
+
+        Properties props = new Properties();
+        Option.CONFIG_PATH.setJdbcxValue(props, "target/test-classes/test-auth-config.properties");
+        Option.SERVER_PORT.setJdbcxValue(props, String.valueOf(port));
+        Option.SERVER_CONTEXT.setJdbcxValue(props, CONTEXT);
+        Option.SERVER_URL.setJdbcxValue(props, authBaseUrl);
+        Option.SERVER_AUTH.setJdbcxValue(props, "true");
+        JdkHttpServer.OPTION_DATASOURCE_CONFIG.setJdbcxValue(props, "target/test-classes/test-datasource.properties");
+
+        Properties authConfig = new Properties();
+        try (InputStream in = new FileInputStream("target/test-classes/test-auth-config.properties")) {
+            authConfig.load(in);
+        }
+        String token = ConfigManager.newInstance(authConfig).generateToken(authBaseUrl, "test", null, 5, null);
+
+        JdkHttpServer authServer = new JdkHttpServer(props);
+        authServer.start();
+        try {
+            String queryPath = "query?q=" + Utils.encode("select 1");
+            Assert.assertEquals(requestTo(authBaseUrl, "GET", queryPath, null).code,
+                    HttpURLConnection.HTTP_FORBIDDEN);
+            Assert.assertEquals(requestTo(authBaseUrl, "GET", queryPath, null, "Authorization", "Bearer invalid").code,
+                    HttpURLConnection.HTTP_FORBIDDEN);
+
+            Response response = requestTo(authBaseUrl, "GET", queryPath, null, "Authorization", "Bearer " + token);
+            Assert.assertEquals(response.code, HttpURLConnection.HTTP_OK);
+            Assert.assertEquals(response.body, "1\n1");
+
+            response = requestTo(authBaseUrl, "POST", "encrypt", "{\"a\":\"123\"}", "Authorization",
+                    "Bearer " + token);
+            Assert.assertEquals(response.code, HttpURLConnection.HTTP_BAD_REQUEST);
+
+            response = requestTo(authBaseUrl, "POST", "encrypt", "{\"a\":\"123\"}", "x-tenant-id", "tenant1");
+            Assert.assertEquals(response.code, HttpURLConnection.HTTP_FORBIDDEN);
+
+            response = requestTo(authBaseUrl, "POST", "encrypt", "{\"a\":\"123\"}", "Authorization",
+                    "Bearer " + token, "x-tenant-id", "tenant1");
+            Assert.assertEquals(response.code, HttpURLConnection.HTTP_OK);
+            Map<String, String> encrypted = ValueFactory.flatMapFromJson(response.body);
+            Assert.assertNotNull(encrypted.get("a.encrypted"));
+
+            response = requestTo(authBaseUrl, "POST", "register", response.body, "Authorization", "Bearer " + token,
+                    "x-tenant-id", "tenant1");
+            Assert.assertEquals(response.code, HttpURLConnection.HTTP_OK);
+        } finally {
+            authServer.stop();
+        }
     }
 
     private static final class Response {
@@ -220,8 +315,19 @@ public class RequestPathTest {
         }
     }
 
+    private static int freePort() throws IOException {
+        try (ServerSocket socket = new ServerSocket(0)) {
+            return socket.getLocalPort();
+        }
+    }
+
     private Response request(String method, String path, String body, String... headerPairs) throws IOException {
-        HttpURLConnection conn = (HttpURLConnection) new URL(baseUrl + path).openConnection();
+        return requestTo(baseUrl, method, path, body, headerPairs);
+    }
+
+    private Response requestTo(String targetBaseUrl, String method, String path, String body, String... headerPairs)
+            throws IOException {
+        HttpURLConnection conn = (HttpURLConnection) new URL(targetBaseUrl + path).openConnection();
         conn.setInstanceFollowRedirects(false);
         conn.setConnectTimeout(5000);
         conn.setReadTimeout(10000);
