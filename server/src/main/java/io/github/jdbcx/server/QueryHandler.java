@@ -34,6 +34,7 @@ import java.util.Map;
 import java.util.Map.Entry;
 import java.util.Properties;
 import java.util.concurrent.Semaphore;
+import java.util.function.Consumer;
 
 import com.github.benmanes.caffeine.cache.Cache;
 import com.zaxxer.hikari.HikariDataSource;
@@ -46,6 +47,7 @@ import io.github.jdbcx.DriverExtension;
 import io.github.jdbcx.Format;
 import io.github.jdbcx.Logger;
 import io.github.jdbcx.LoggerFactory;
+import io.github.jdbcx.Option;
 import io.github.jdbcx.QueryContext;
 import io.github.jdbcx.QueryMode;
 import io.github.jdbcx.RequestParameter;
@@ -56,6 +58,8 @@ import io.github.jdbcx.ValueFactory;
 import io.github.jdbcx.driver.ConnectionManager;
 import io.github.jdbcx.driver.QueryParser;
 import io.github.jdbcx.executor.JdbcExecutor;
+import io.github.jdbcx.executor.jdbc.JdbcQueryOptions;
+import io.github.jdbcx.executor.jdbc.JdbcTransaction;
 
 final class QueryHandler {
     private static final Logger log = LoggerFactory.getLogger(QueryHandler.class);
@@ -71,6 +75,9 @@ final class QueryHandler {
     private final Format defaultFormat;
     private final Compression defaultCompress;
     private final boolean queryPassThru;
+    private final long queryTimeout;
+    private final long requestTimeout;
+    private final Consumer<Connection> connectionDiscarder;
 
     private static final class PathInfo {
         final QueryMode mode;
@@ -106,6 +113,20 @@ final class QueryHandler {
         this.defaultFormat = server.defaultFormat;
         this.defaultCompress = server.defaultCompress;
         this.queryPassThru = server.queryPassThru;
+        this.queryTimeout = server.queryTimeout;
+        this.requestTimeout = server.requestTimeout;
+        this.connectionDiscarder = conn -> {
+            try {
+                datasource.evictConnection(conn);
+            } catch (Throwable t) { // NOSONAR
+                log.debug("Failed to evict connection from pool after rollback failure", t);
+            }
+            try {
+                conn.close();
+            } catch (Throwable t) { // NOSONAR
+                log.debug("Failed to close evicted connection after rollback failure", t);
+            }
+        };
     }
 
     static Properties extractConfig(Map<String, String> headers, Map<String, String> params, boolean queryPassThru) {
@@ -190,8 +211,40 @@ final class QueryHandler {
             }
             request = new Request(sreq.getMethod(), mode, sreq.getRawQuery(), qid, query, txid, format, compress, token,
                     user, client, tenant, ConnectionManager.findDialect(client));
+            applyQueryOptions(request, headers, params);
         }
         return request;
+    }
+
+    private static void applyQueryOptions(Request request, Map<String, String> headers, Map<String, String> params)
+            throws IOException {
+        final QueryInfo info = request.getQueryInfo();
+        final Properties opts = new Properties();
+        final String fetchSize = RequestParameter.FETCH_SIZE.getValue(headers, params, Constants.EMPTY_STRING);
+        if (!Checker.isNullOrBlank(fetchSize)) {
+            opts.setProperty(Option.FETCH_SIZE.getName(), fetchSize);
+        }
+        final String readOnly = RequestParameter.READ_ONLY.getValue(headers, params, Constants.EMPTY_STRING);
+        if (!Checker.isNullOrBlank(readOnly)) {
+            opts.setProperty(Option.READ_ONLY.getName(), readOnly);
+        }
+        final String transaction = RequestParameter.TRANSACTION.getValue(headers, params, Constants.EMPTY_STRING);
+        if (!Checker.isNullOrBlank(transaction)) {
+            opts.setProperty(Option.TRANSACTION.getName(), transaction);
+        }
+        try {
+            info.setFetchSize(JdbcQueryOptions.getFetchSize(opts));
+            info.setReadOnly(JdbcQueryOptions.getReadOnly(opts));
+            if (!Checker.isNullOrBlank(transaction)) {
+                final String normalized = transaction.trim();
+                if (!"true".equalsIgnoreCase(normalized) && !"false".equalsIgnoreCase(normalized)) {
+                    throw new SQLException("Invalid transaction: " + transaction);
+                }
+                info.setTransactional(Boolean.parseBoolean(normalized));
+            }
+        } catch (SQLException e) {
+            throw new IOException(e);
+        }
     }
 
     private static String getParameter(Map<String, String> params, RequestParameter parameter, String defaultValue) {
@@ -423,23 +476,43 @@ final class QueryHandler {
         int responseCode = HttpURLConnection.HTTP_OK;
         String errorMessage = "Unknown error";
         boolean responded = false;
-        try (Connection conn = datasource.getConnection(); Statement stmt = conn.createStatement()) {
+        boolean committed = false;
+        Connection conn = null;
+        JdbcTransaction tx = null;
+        try {
+            conn = datasource.getConnection();
+            final Boolean readOnly = request.getReadOnly();
+            if (request.isTransactionQuery()) {
+                tx = JdbcTransaction.begin(conn, readOnly, queryTimeout, null, connectionDiscarder);
+            } else if (readOnly != null) {
+                conn.setReadOnly(readOnly.booleanValue());
+            }
             if (request.hasTenantId()) {
                 QueryContext.getCurrentContext().put(QueryContext.KEY_TENANT, request.getTenant());
             }
-            // request.isMutation()
-            try (Result<?> result = stmt.execute(info.query) ? Result.of(stmt.getResultSet())
-                    : Result.of(JdbcExecutor.getUpdateCount(stmt))) {
-                try (OutputStream out = request.getCompression().provider().compress(
-                        response.stream(HttpURLConnection.HTTP_OK))) {
-                    errorMessage = null;
-                    final SQLWarning warning = stmt.getWarnings();
-                    if (warning != null) {
-                        log.warn("SQLWarning from [%s]", stmt, warning);
-                    }
-                    responded = true;
-                    Result.writeTo(result, info.format, config, out);
+            try (Statement stmt = conn.createStatement()) {
+                if (tx != null) {
+                    tx.register(stmt);
                 }
+                JdbcQueryOptions.applyFetchSize(stmt, request.getFetchSize());
+                // request.isMutation()
+                try (Result<?> result = stmt.execute(info.query) ? Result.of(stmt.getResultSet())
+                        : Result.of(JdbcExecutor.getUpdateCount(stmt))) {
+                    try (OutputStream out = request.getCompression().provider().compress(
+                            response.stream(HttpURLConnection.HTTP_OK))) {
+                        errorMessage = null;
+                        final SQLWarning warning = stmt.getWarnings();
+                        if (warning != null) {
+                            log.warn("SQLWarning from [%s]", stmt, warning);
+                        }
+                        responded = true;
+                        Result.writeTo(result, info.format, config, out);
+                    }
+                }
+            }
+            if (tx != null) {
+                tx.commit();
+                committed = true;
             }
             // in case the query took too long
             queries.put(info.qid, info);
@@ -453,6 +526,11 @@ final class QueryHandler {
             errorMessage = e.getMessage();
             throw e;
         } finally {
+            if (tx != null && !committed) {
+                tx.rollback();
+            } else if (conn != null && tx == null) {
+                Utils.closeQuietly(conn);
+            }
             if (errorMessage != null && !responded) {
                 responseCode = response.send(HttpURLConnection.HTTP_INTERNAL_ERROR, errorMessage);
             }
@@ -464,13 +542,32 @@ final class QueryHandler {
     private int queryAsync(Request request, ServerResponse response) throws IOException {
         final QueryInfo info = request.getQueryInfo();
         log.debug("Executing async query [%s]...", info.qid);
+        if (request.isTransactionQuery() && queryTimeout <= 0L && requestTimeout <= 0L) {
+            return response.send(HttpURLConnection.HTTP_BAD_REQUEST,
+                    "Transactional async query requires a positive query timeout or request timeout");
+        }
 
         Connection conn = null;
         Statement stmt = null;
         ResultSet rs = null;
+        JdbcTransaction tx = null;
+        boolean transferred = false;
+        boolean published = false;
         try {
             conn = datasource.getConnection();
+            final Boolean readOnly = request.getReadOnly();
+            if (request.isTransactionQuery()) {
+                final QueryInfo qi = info;
+                tx = JdbcTransaction.begin(conn, readOnly, queryTimeout, () -> queries.invalidate(qi.qid),
+                        connectionDiscarder);
+            } else if (readOnly != null) {
+                conn.setReadOnly(readOnly.booleanValue());
+            }
             stmt = conn.createStatement();
+            if (tx != null) {
+                tx.register(stmt);
+            }
+            JdbcQueryOptions.applyFetchSize(stmt, request.getFetchSize());
 
             if (request.hasTenantId()) {
                 QueryContext.getCurrentContext().put(QueryContext.KEY_TENANT, request.getTenant());
@@ -483,14 +580,33 @@ final class QueryHandler {
             } else {
                 result = Result.of(JdbcExecutor.getUpdateCount(stmt));
             }
-            info.setResources(rs, stmt, conn);
+            if (tx != null && !tx.isActive()) {
+                throw new SQLException("Transaction has timed out");
+            }
+            final boolean transactional = request.isTransactionQuery();
+            if (tx != null) {
+                info.setTransaction(tx);
+                tx = null; // ownership transferred to QueryInfo
+                transferred = true;
+            }
+            if (transactional) {
+                info.setResources(rs, stmt);
+            } else {
+                info.setResources(rs, stmt, conn);
+            }
             rs = null;
             stmt = null;
             conn = null;
 
             queries.put(info.qid, info.setResult(result));
+            published = true;
+            if (info.getTransaction() != null && !info.getTransaction().isActive()) {
+                queries.invalidate(info.qid);
+                info.close();
+                throw new SQLException("Transaction has timed out");
+            }
             log.debug("Async query [%s] returned successfully", info.qid);
-            return response.send(HttpURLConnection.HTTP_OK, request.toUrl(baseUrl));
+            return response.send(HttpURLConnection.HTTP_OK, request.toResultUrl(baseUrl));
         } catch (SQLException e) {
             final String errorMsg = e.getMessage();
             errors.put(info.qid, errorMsg);
@@ -500,10 +616,21 @@ final class QueryHandler {
             errors.put(info.qid, e.getMessage());
             throw e;
         } finally {
-            if (rs != null || stmt != null || conn != null) {
-                Utils.closeQuietly(rs, stmt, conn);
+            final boolean transactionOwnedConnection = tx != null;
+            if (tx != null) {
+                tx.rollback();
+            }
+            if (rs != null || stmt != null) {
+                Utils.closeQuietly(rs, stmt);
+            }
+            if (conn != null && !transactionOwnedConnection) {
+                Utils.closeQuietly(conn);
+            }
+            if (rs != null || stmt != null || (conn != null && !transactionOwnedConnection)) {
                 log.debug("Invalidated query [%s] due to error", info.qid);
                 queries.invalidate(info.qid);
+            } else if (transferred && !published) {
+                info.close();
             }
         }
     }
@@ -603,15 +730,41 @@ final class QueryHandler {
                 setResponseHeaders(request, response);
                 final int state = request.getResultState();
                 if (state == 1) {
-                    log.debug("Reusing cached query [%s]...", request.getQueryId());
-                    try (QueryInfo info = request.getQueryInfo();
-                            Result<?> result = info.getResult();
-                            OutputStream out = request.getCompression().provider().compress(
-                                    response.stream(HttpURLConnection.HTTP_OK))) {
-                        Result.writeTo(result, info.format, config, out);
-                        log.debug("Query [%s] finished successfully", info.qid);
+                    final QueryInfo info = request.getQueryInfo();
+                    final boolean claimed = info.tryClaim();
+                    if (!claimed || info.getResult() == null) {
+                        if (claimed) {
+                            info.close();
+                        }
+                        responseCode = response.send(HttpURLConnection.HTTP_NO_CONTENT);
+                    } else {
+                        log.debug("Reusing cached query [%s]...", request.getQueryId());
+                        try (QueryInfo owned = info) {
+                            boolean success = false;
+                            try {
+                                try (Result<?> result = info.getResult();
+                                        OutputStream out = request.getCompression().provider().compress(
+                                                response.stream(HttpURLConnection.HTTP_OK))) {
+                                    Result.writeTo(result, info.format, config, out);
+                                }
+                                success = true;
+                            } finally {
+                                try {
+                                    if (info.getTransaction() != null) {
+                                        if (success) {
+                                            info.commitTransaction();
+                                        } else {
+                                            info.rollbackTransaction();
+                                        }
+                                    }
+                                } finally {
+                                    queries.invalidate(info.qid);
+                                }
+                            }
+                            log.debug("Query [%s] finished successfully", info.qid);
+                        }
+                        responseCode = HttpURLConnection.HTTP_OK;
                     }
-                    responseCode = HttpURLConnection.HTTP_OK;
                 } else if (state == 0) {
                     responseCode = query(request, config, response);
                 } else {

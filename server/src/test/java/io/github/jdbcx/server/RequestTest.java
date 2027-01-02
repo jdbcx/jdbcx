@@ -90,5 +90,22 @@ public class RequestTest {
                 null, null, null, null, null);
         Assert.assertEquals(request.toUrl(baseUrl), baseUrl + "123.bson.lz4");
         Assert.assertEquals(request.toUrl("http://localhost/"), "http://localhost/123.bson.lz4");
+
+        request = new Request("GET", QueryMode.ASYNC, "q=select+1", "job", "select 1", null, Format.CSV,
+                Compression.NONE, null, null, null, null, null);
+        Assert.assertEquals(request.toUrl(baseUrl), baseUrl + "job.csv?q=select+1");
+        Assert.assertEquals(request.toResultUrl(baseUrl), baseUrl + "job.csv");
+
+        request = new Request("GET", QueryMode.ASYNC, "q=select+1&header=false&level=5", "job", "select 1", null,
+                Format.CSV, Compression.NONE, null, null, null, null, null);
+        Assert.assertEquals(request.toResultUrl(baseUrl), baseUrl + "job.csv?header=false&level=5");
+
+        request = new Request("GET", QueryMode.ASYNC, "q=select+1&header=false", "job", "select 1", null, Format.CSV,
+                Compression.GZIP, null, null, null, null, null);
+        Assert.assertEquals(request.toResultUrl(baseUrl), baseUrl + "job.csv.gz?header=false");
+
+        request = new Request("GET", QueryMode.ASYNC, "q=select+1&header=false", "job", "select 1", null,
+                Format.PARQUET, Compression.GZIP, null, null, null, null, null);
+        Assert.assertEquals(request.toResultUrl(baseUrl), baseUrl + "job.parquet?codec=GZIP&header=false");
     }
 }

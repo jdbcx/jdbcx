@@ -21,6 +21,7 @@ final class JdbcQueryRequest {
         private String resultType;
         private int queryTimeoutSec;
         private int parallelism;
+        private Integer fetchSize;
         private long[] stats;
 
         Builder(JdbcQueryRequest request) {
@@ -28,6 +29,7 @@ final class JdbcQueryRequest {
             this.resultType = request.resultType;
             this.queryTimeoutSec = request.queryTimeoutSec;
             this.parallelism = request.parallelism;
+            this.fetchSize = request.fetchSize;
             this.stats = new long[] { 0L, 0L, 0L };
         }
 
@@ -51,13 +53,18 @@ final class JdbcQueryRequest {
             return this;
         }
 
+        Builder fetchSize(Integer fetchSize) {
+            this.fetchSize = fetchSize;
+            return this;
+        }
+
         Builder stats(long[] stats) {
             this.stats = stats;
             return this;
         }
 
         JdbcQueryRequest build() {
-            return new JdbcQueryRequest(query, resultType, queryTimeoutSec, parallelism, stats);
+            return new JdbcQueryRequest(query, resultType, queryTimeoutSec, parallelism, fetchSize, stats);
         }
     }
 
@@ -65,21 +72,29 @@ final class JdbcQueryRequest {
     final String resultType;
     final int queryTimeoutSec;
     final int parallelism;
+    final Integer fetchSize;
     final long[] stats;
 
-    private JdbcQueryRequest(String query, String resultType, int queryTimeoutSec, int parallelism, long[] stats) {
+    private JdbcQueryRequest(String query, String resultType, int queryTimeoutSec, int parallelism, Integer fetchSize,
+            long[] stats) {
         this.query = query;
         this.resultType = resultType;
         this.queryTimeoutSec = queryTimeoutSec;
         this.parallelism = parallelism;
+        this.fetchSize = fetchSize;
         this.stats = stats;
     }
 
     JdbcQueryRequest(String query, String resultType, int queryTimeoutSec, int parallelism) {
+        this(query, resultType, queryTimeoutSec, parallelism, null);
+    }
+
+    JdbcQueryRequest(String query, String resultType, int queryTimeoutSec, int parallelism, Integer fetchSize) {
         this.query = query;
         this.resultType = resultType;
         this.queryTimeoutSec = queryTimeoutSec;
         this.parallelism = parallelism;
+        this.fetchSize = fetchSize;
         this.stats = new long[] {
                 0L, // reads
                 0L, // updates

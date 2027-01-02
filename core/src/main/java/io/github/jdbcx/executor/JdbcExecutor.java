@@ -38,6 +38,8 @@ import io.github.jdbcx.Utils;
 import io.github.jdbcx.ValueFactory;
 import io.github.jdbcx.VariableTag;
 import io.github.jdbcx.executor.jdbc.CombinedResultSet;
+import io.github.jdbcx.executor.jdbc.JdbcQueryOptions;
+import io.github.jdbcx.executor.jdbc.JdbcTransaction;
 import io.github.jdbcx.executor.jdbc.ReadOnlyResultSet;
 import io.github.jdbcx.value.LongValue;
 import io.github.jdbcx.value.StringValue;
@@ -354,7 +356,16 @@ public class JdbcExecutor extends AbstractExecutor {
     }
 
     static final Object execute(Connection conn, JdbcQueryRequest request) throws SQLException {
+        return execute(conn, request, null);
+    }
+
+    static final Object execute(Connection conn, JdbcQueryRequest request, JdbcTransaction transaction)
+            throws SQLException {
         final Statement stmt = conn.createStatement(); // NOSONAR
+        if (transaction != null) {
+            transaction.register(stmt);
+        }
+        JdbcQueryOptions.applyFetchSize(stmt, request.fetchSize);
         if (request.queryTimeoutSec > 0) {
             stmt.setQueryTimeout(request.queryTimeoutSec);
             log.debug("Set query timeout for [%s] to %d seconds", stmt, request.queryTimeoutSec);
@@ -412,6 +423,11 @@ public class JdbcExecutor extends AbstractExecutor {
     }
 
     public Object execute(String query, Connection conn, Properties props) throws SQLException {
+        return execute(query, conn, props, null);
+    }
+
+    public Object execute(String query, Connection conn, Properties props, JdbcTransaction transaction)
+            throws SQLException {
         if (getDryRun(props)) {
             return new ReadOnlyResultSet(null,
                     Result.of(Row.of(dryRunFields, new Object[] { conn, query, getTimeout(props), props })));
@@ -422,7 +438,7 @@ public class JdbcExecutor extends AbstractExecutor {
             return new CombinedResultSet();
         }
 
-        return execute(conn,
-                new JdbcQueryRequest(query, getResultType(props), getTimeout(props) / 1000, getParallelism(props)));
+        return execute(conn, new JdbcQueryRequest(query, getResultType(props), getTimeout(props) / 1000,
+                getParallelism(props), JdbcQueryOptions.getFetchSize(props)), transaction);
     }
 }

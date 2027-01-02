@@ -157,6 +157,7 @@ public final class QueryBuilder {
         final Result<?>[] results = new Result[len];
         final Properties[] properties = new Properties[len];
         final Map<Integer, List<Integer>> cachedIndices = new HashMap<>();
+        boolean directQueryDone = false;
 
         final VariableTag tag = manager.getVariableTag();
 
@@ -200,7 +201,8 @@ public final class QueryBuilder {
                     if (directQuery
                             && (ext.supportsDirectQuery() || Boolean.parseBoolean(Option.EXEC_DRYRUN.getValue(p)))) {
                         queryResult.setResultSet(ConnectionManager.convertTo(r, ResultSet.class));
-                        return Collections.emptyList();
+                        results[i] = null; // result has been handed over to the caller
+                        directQueryDone = true;
                     } else {
                         results[i] = r;
                     }
@@ -213,6 +215,12 @@ public final class QueryBuilder {
             }
         }
 
+        if (directQueryDone) {
+            // Continue executing following blocks (for example post.query) before
+            // handing control back, while keeping the result streaming.
+            return Collections.emptyList();
+        }
+
         final List<String[]> exploded = new LinkedList<>();
         exploded.add(new String[len]);
         for (int i = 0; i < len; i++) {
@@ -220,21 +228,23 @@ public final class QueryBuilder {
             if (r == null) {
                 continue;
             }
-            String[][] mo = exploded.toArray(new String[0][]);
-            exploded.clear();
-            for (Row row : r.rows()) {
-                String val = ConnectionManager.normalize(row.value(0).asString(), tag, properties[i]);
-                for (int ji = 0, l = mo.length; ji < l; ji++) {
-                    String[] e = mo[ji]; // 😀
-                    String[] newParts = Arrays.copyOf(e, len);
-                    newParts[i] = val;
-                    List<Integer> list = cachedIndices.get(i);
-                    if (list != null) {
-                        for (Integer k : list) {
-                            newParts[k] = val;
+            try (Result<?> ignored = r) {
+                String[][] mo = exploded.toArray(new String[0][]);
+                exploded.clear();
+                for (Row row : r.rows()) {
+                    String val = ConnectionManager.normalize(row.value(0).asString(), tag, properties[i]);
+                    for (int ji = 0, l = mo.length; ji < l; ji++) {
+                        String[] e = mo[ji]; // 😀
+                        String[] newParts = Arrays.copyOf(e, len);
+                        newParts[i] = val;
+                        List<Integer> list = cachedIndices.get(i);
+                        if (list != null) {
+                            for (Integer k : list) {
+                                newParts[k] = val;
+                            }
                         }
+                        exploded.add(newParts);
                     }
-                    exploded.add(newParts);
                 }
             }
         }

@@ -83,6 +83,12 @@ public final class Option implements Serializable {
             .of(new String[] { "pre.query", "Query must execute before the current one" });
     public static final Option POST_QUERY = Option
             .of(new String[] { "post.query", "Query must execute right after the current one" });
+    public static final Option FETCH_SIZE = Option
+            .ofOptional("fetch.size", "JDBC fetch size for the query statement. Leave empty to use driver default.");
+    public static final Option READ_ONLY = Option
+            .ofOptional("read.only", "Whether the JDBC connection is read-only. Leave empty to leave unchanged.");
+    public static final Option TRANSACTION = Option.ofBool("transaction",
+            "Whether to execute the query in a single transaction.", false);
 
     /**
      * Path to config property file.

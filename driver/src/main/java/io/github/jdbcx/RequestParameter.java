@@ -54,6 +54,18 @@ public enum RequestParameter {
      */
     TRANSACTION_ID("x-transaction-id", "txid", Constants.EMPTY_STRING),
     /**
+     * JDBC fetch size for the query statement.
+     */
+    FETCH_SIZE("x-query-fetch-size", "fs", Constants.EMPTY_STRING),
+    /**
+     * Whether the JDBC connection is read-only for this query.
+     */
+    READ_ONLY("x-query-read-only", "ro", Constants.EMPTY_STRING),
+    /**
+     * Whether to execute this query in a transaction.
+     */
+    TRANSACTION("x-query-transaction", "txn", Constants.EMPTY_STRING),
+    /**
      * User who created the request.
      */
     USER("x-query-user", "u", Constants.EMPTY_STRING);

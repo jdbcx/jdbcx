@@ -42,7 +42,6 @@ import io.github.jdbcx.Format;
 import io.github.jdbcx.Logger;
 import io.github.jdbcx.LoggerFactory;
 import io.github.jdbcx.Option;
-import io.github.jdbcx.Result;
 import io.github.jdbcx.Threads;
 import io.github.jdbcx.Utils;
 import io.github.jdbcx.WrappedDriver;
@@ -125,6 +124,7 @@ public abstract class BridgeServer implements RemovalListener<String, QueryInfo>
 
     protected final HikariDataSource datasource;
     protected final long queryTimeout;
+    protected final long requestTimeout;
     protected final boolean queryPassThru;
 
     protected final boolean auth;
@@ -254,11 +254,11 @@ public abstract class BridgeServer implements RemovalListener<String, QueryInfo>
         }
 
         queryTimeout = Long.parseLong(OPTION_QUERY_TIMEOUT.getJdbcxValue(props));
+        requestTimeout = Long.parseLong(OPTION_REQUEST_TIMEOUT.getJdbcxValue(props));
         queryPassThru = Boolean.parseBoolean(OPTION_QUERY_PASSTHRU.getJdbcxValue(props));
 
         final long userLimit = Long.parseLong(OPTION_USER_LIMIT.getJdbcxValue(props));
         final long requestLimit = Long.parseLong(OPTION_REQUEST_LIMIT.getJdbcxValue(props));
-        final long requestTimeout = Long.parseLong(OPTION_REQUEST_TIMEOUT.getJdbcxValue(props));
 
         log.debug("Initializing query cache...");
         acls = Caffeine.newBuilder().maximumSize(userLimit > 0L ? userLimit : DEFAULT_USER_LIMIT).recordStats().build();
@@ -354,14 +354,12 @@ public abstract class BridgeServer implements RemovalListener<String, QueryInfo>
     public void onRemoval(String key, QueryInfo value, RemovalCause cause) {
         if (value != null) {
             log.debug("Releasing cached query [%s] due to %s", key, cause);
-            final Result<?> result = value.getResult();
-            if (result != null && result.isActive()) {
+            if (value.closeIfUnclaimed()) {
+                log.debug("Released cached query [%s] and all associated resources", key);
+            } else {
                 log.debug(
                         "Released cached query [%s] without closing associated resources as they are currently in use by other processes",
                         key);
-            } else {
-                value.close();
-                log.debug("Released cached query [%s] and all associated resources", key);
             }
         }
     }

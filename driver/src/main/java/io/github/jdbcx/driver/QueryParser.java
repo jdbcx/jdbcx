@@ -20,6 +20,7 @@ import java.util.Collections;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Properties;
+import java.util.UUID;
 
 import io.github.jdbcx.Checker;
 import io.github.jdbcx.ConfigManager;
@@ -29,6 +30,7 @@ import io.github.jdbcx.LoggerFactory;
 import io.github.jdbcx.Option;
 import io.github.jdbcx.Utils;
 import io.github.jdbcx.VariableTag;
+import io.github.jdbcx.executor.jdbc.JdbcTransactionGroup;
 
 /**
  * This class parses the given query string to extract discrete parts and
@@ -437,6 +439,20 @@ public final class QueryParser {
         return buildExecutableBlocks(id, parsed, tag, props, false, manager);
     }
 
+    private static void applyTransactionScope(Properties target, Properties source, String scopeId) {
+        for (String key : new String[] { Option.READ_ONLY.getName(), Option.EXEC_TIMEOUT.getName(),
+                Option.FETCH_SIZE.getName() }) {
+            if (!target.containsKey(key)) {
+                final String value = source.getProperty(key);
+                if (value != null) {
+                    target.setProperty(key, value);
+                }
+            }
+        }
+        target.setProperty(Option.TRANSACTION.getName(), Constants.TRUE_EXPR);
+        target.setProperty(JdbcTransactionGroup.PROPERTY_SCOPE, scopeId);
+    }
+
     static void addExecutableBlock(StringBuilder builder, String executableBlock, VariableTag tag, Properties vars,
             boolean output, List<String> parts, List<ExecutableBlock> blocks, ConfigManager config) {
         parts.add(Utils.applyVariables(builder, tag, vars));
@@ -450,14 +466,30 @@ public final class QueryParser {
         String[] parsed = parseExecutableBlock(Utils.applyVariables(executableBlock, tag, vars), tag, props);
         String preQuery = (String) props.remove(Option.PRE_QUERY.getName());
         String postQuery = (String) props.remove(Option.POST_QUERY.getName());
+        final boolean transactional = Boolean.parseBoolean(props.getProperty(Option.TRANSACTION.getName()));
+        final String scopeId;
+        if (transactional) {
+            scopeId = UUID.randomUUID().toString();
+            props.setProperty(JdbcTransactionGroup.PROPERTY_SCOPE, scopeId);
+        } else {
+            scopeId = null;
+        }
         if (!Checker.isNullOrEmpty(preQuery)) {
-            blocks.add(parseDependentExecutableBlock(parts.size(), preQuery, tag, vars, config));
+            final ExecutableBlock pre = parseDependentExecutableBlock(parts.size(), preQuery, tag, vars, config);
+            if (scopeId != null) {
+                applyTransactionScope(pre.getProperties(), props, scopeId);
+            }
+            blocks.add(pre);
             parts.add(Constants.EMPTY_STRING); // placeholder of pre-query
         }
         blocks.add(buildExecutableBlocks(parts.size(), parsed, tag, props, output, config));
         parts.add(Constants.EMPTY_STRING); // placeholder of current query
         if (!Checker.isNullOrEmpty(postQuery)) {
-            blocks.add(parseDependentExecutableBlock(parts.size(), postQuery, tag, vars, config));
+            final ExecutableBlock post = parseDependentExecutableBlock(parts.size(), postQuery, tag, vars, config);
+            if (scopeId != null) {
+                applyTransactionScope(post.getProperties(), props, scopeId);
+            }
+            blocks.add(post);
             parts.add(Constants.EMPTY_STRING); // placeholder of post-query
         }
     }

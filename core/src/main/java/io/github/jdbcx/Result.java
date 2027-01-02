@@ -27,6 +27,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.Iterator;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Optional;
@@ -55,6 +56,89 @@ import io.github.jdbcx.format.TsvSerde;
 import io.github.jdbcx.format.ValuesSerde;
 
 public final class Result<T> implements AutoCloseable {
+    public interface Completion {
+        void onSuccess();
+
+        void onFailure(Throwable error);
+    }
+
+    private static final class CompletionIterable implements Iterable<Row> {
+        private final Iterable<Row> delegate;
+        private final Completion completion;
+        private final AtomicBoolean completed;
+
+        private volatile boolean exhausted;
+        private volatile boolean failed;
+
+        CompletionIterable(Iterable<Row> delegate, Completion completion) {
+            this.delegate = delegate;
+            this.completion = completion;
+            this.completed = new AtomicBoolean(false);
+        }
+
+        private void invoke(boolean success, Throwable error) {
+            if (completed.compareAndSet(false, true)) {
+                if (success) {
+                    completion.onSuccess();
+                } else {
+                    completion.onFailure(error);
+                }
+            }
+        }
+
+        private void fail(Throwable error) {
+            failed = true;
+            try {
+                invoke(false, error);
+            } catch (Throwable t) { // NOSONAR
+                if (error != null) {
+                    error.addSuppressed(t);
+                }
+            }
+        }
+
+        void onClose() {
+            if (failed) {
+                return;
+            }
+            if (exhausted) {
+                invoke(true, null);
+            } else {
+                invoke(false, new SQLException("Result was closed before all rows were consumed"));
+            }
+        }
+
+        @Override
+        public Iterator<Row> iterator() {
+            final Iterator<Row> iterator = delegate.iterator();
+            return new Iterator<Row>() {
+                @Override
+                public boolean hasNext() {
+                    try {
+                        final boolean more = iterator.hasNext();
+                        if (!more) {
+                            exhausted = true;
+                        }
+                        return more;
+                    } catch (Throwable t) { // NOSONAR
+                        fail(t);
+                        throw t;
+                    }
+                }
+
+                @Override
+                public Row next() {
+                    try {
+                        return iterator.next();
+                    } catch (Throwable t) { // NOSONAR
+                        fail(t);
+                        throw t;
+                    }
+                }
+            };
+        }
+    }
+
     public static final class Builder {
         static final DeferredValue<Iterable<Row>> NO_ROW = DeferredValue.of(Optional.of(Collections.emptyList()));
 
@@ -316,28 +400,62 @@ public final class Result<T> implements AutoCloseable {
         return new Result<>(fields, rows, rows.getClass(), rows);
     }
 
+    private static List<Field> getFields(ResultSet rs) throws SQLException {
+        final ResultSetMetaData metaData = rs.getMetaData();
+        final int columns = metaData.getColumnCount();
+        List<Field> fields = new ArrayList<>(columns);
+        for (int index = 1; index <= columns; index++) {
+            int precision = metaData.getPrecision(index);
+            if (precision <= 0) {
+                precision = metaData.getColumnDisplaySize(index);
+            }
+            fields.add(Field.of(metaData.getColumnName(index), metaData.getColumnTypeName(index),
+                    JDBCType.valueOf(metaData.getColumnType(index)),
+                    metaData.isNullable(index) != ResultSetMetaData.columnNoNulls, precision,
+                    metaData.getScale(index), metaData.isSigned(index)));
+        }
+        return Collections.unmodifiableList(fields);
+    }
+
     public static Result<ResultSet> of(ResultSet rs) {
         if (rs == null) {
             throw new IllegalArgumentException("Non-null ResultSet is required");
         }
 
         try {
-            ResultSetMetaData metaData = rs.getMetaData();
-            int columns = metaData.getColumnCount();
-            List<Field> fields = new ArrayList<>(columns);
-            for (int index = 1; index <= columns; index++) {
-                int precision = metaData.getPrecision(index);
-                if (precision <= 0) {
-                    precision = metaData.getColumnDisplaySize(index);
-                }
-                fields.add(Field.of(metaData.getColumnName(index), metaData.getColumnTypeName(index),
-                        JDBCType.valueOf(metaData.getColumnType(index)),
-                        metaData.isNullable(index) != ResultSetMetaData.columnNoNulls, precision,
-                        metaData.getScale(index), metaData.isSigned(index)));
-            }
-            fields = Collections.unmodifiableList(fields);
+            final List<Field> fields = getFields(rs);
             return new Result<>(fields, rs, ResultSet.class, new IterableResultSet(rs, fields));
         } catch (SQLException e) {
+            throw new IllegalArgumentException(e);
+        }
+    }
+
+    /**
+     * Creates a result that reports whether its rows were fully consumed before
+     * closing. The completion callbacks are invoked at most once.
+     *
+     * @param rs         non-null result set
+     * @param completion optional completion callbacks
+     * @return result object
+     */
+    public static Result<ResultSet> of(ResultSet rs, Completion completion) {
+        if (completion == null) {
+            return of(rs);
+        }
+        if (rs == null) {
+            throw new IllegalArgumentException("Non-null ResultSet is required");
+        }
+
+        try {
+            final List<Field> fields = getFields(rs);
+            final CompletionIterable rows = new CompletionIterable(new IterableResultSet(rs, fields), completion);
+            return new Result<ResultSet>(fields, rs, ResultSet.class, DeferredValue.of(Optional.of(rows)), rows::onClose);
+        } catch (SQLException e) {
+            try {
+                completion.onFailure(e);
+            } catch (Throwable t) { // NOSONAR
+                e.addSuppressed(t);
+            }
             throw new IllegalArgumentException(e);
         }
     }
@@ -421,6 +539,7 @@ public final class Result<T> implements AutoCloseable {
 
     private final DeferredValue<Iterable<Row>> rows;
     private final Runnable postCloseTask;
+    private final AtomicBoolean postCloseTaskDone;
 
     private final AtomicBoolean active;
 
@@ -494,19 +613,23 @@ public final class Result<T> implements AutoCloseable {
                     str = (handler != null ? handler : defaultErrorHandler).handle(e);
                 }
             } else if (ResultSet.class.isAssignableFrom(valueType)) {
-                try (ResultSet rs = (ResultSet) rawValue) {
+                String value = null;
+                try {
                     StringBuilder builder = new StringBuilder();
-                    while (rs.next()) {
-                        builder.append(rs.getString(1)).append('\n');
+                    for (Row row : rows()) {
+                        builder.append(row.value(0).asString()).append('\n');
                     }
                     int len = builder.length() - 1;
                     if (len >= 0) {
                         builder.setLength(len);
                     }
-                    str = builder.toString();
-                } catch (SQLException e) {
-                    str = (handler != null ? handler : defaultErrorHandler).handle(e);
+                    value = builder.toString();
+                } catch (Exception e) {
+                    value = (handler != null ? handler : defaultErrorHandler).handle(e);
+                } finally {
+                    close();
                 }
+                str = value;
             } else if (Iterable.class.isAssignableFrom(valueType) || valueType.isArray()) {
                 if (fields.isEmpty()) {
                     str = Constants.EMPTY_STRING;
@@ -567,39 +690,54 @@ public final class Result<T> implements AutoCloseable {
         return value != null ? value : Collections.emptyList();
     }
 
-    @Override
-    public void close() {
-        if (AutoCloseable.class.isAssignableFrom(valueType)) {
-            if (rawValue instanceof Iterable) {
-                Exception firstException = null;
-                for (Object obj : ((Iterable<?>) rawValue)) {
-                    try {
-                        ((AutoCloseable) obj).close();
-                    } catch (Exception e) {
-                        if (firstException == null) {
-                            firstException = e;
-                        }
-                    }
-                }
-                if (firstException instanceof RuntimeException) { // NOSONAR
-                    throw ((RuntimeException) firstException);
-                } else if (firstException != null) {
-                    throw new IllegalStateException(firstException);
-                }
-            } else {
-                try {
-                    ((AutoCloseable) rawValue).close();
-                } catch (RuntimeException e) {
-                    throw e;
-                } catch (Exception e) {
-                    throw new IllegalStateException(e);
+    private void runPostCloseTask(Throwable[] firstException) {
+        if (postCloseTask != null && postCloseTaskDone.compareAndSet(false, true)) {
+            try {
+                postCloseTask.run();
+            } catch (Throwable t) { // NOSONAR
+                if (firstException[0] == null) {
+                    firstException[0] = t;
+                } else {
+                    firstException[0].addSuppressed(t);
                 }
             }
         }
-        if (postCloseTask != null) {
-            postCloseTask.run();
+    }
+
+    @Override
+    public void close() {
+        final Throwable[] firstException = new Throwable[1];
+        try {
+            if (AutoCloseable.class.isAssignableFrom(valueType)) {
+                if (rawValue instanceof Iterable) {
+                    for (Object obj : ((Iterable<?>) rawValue)) {
+                        try {
+                            ((AutoCloseable) obj).close();
+                        } catch (Throwable e) { // NOSONAR
+                            if (firstException[0] == null) {
+                                firstException[0] = e;
+                            }
+                        }
+                    }
+                } else {
+                    try {
+                        ((AutoCloseable) rawValue).close();
+                    } catch (Throwable e) { // NOSONAR
+                        firstException[0] = e;
+                    }
+                }
+            }
+        } finally {
+            runPostCloseTask(firstException);
+            active.compareAndSet(true, false);
         }
-        active.compareAndSet(true, false);
+        if (firstException[0] instanceof RuntimeException) { // NOSONAR
+            throw ((RuntimeException) firstException[0]);
+        } else if (firstException[0] instanceof Error) {
+            throw ((Error) firstException[0]);
+        } else if (firstException[0] != null) {
+            throw new IllegalStateException(firstException[0]);
+        }
     }
 
     private Result(List<Field> fields, T rawValue, Class<?> valueType, Iterable<Row> rows) {
@@ -613,6 +751,7 @@ public final class Result<T> implements AutoCloseable {
         this.valueType = valueType;
         this.rows = rows;
         this.postCloseTask = postCloseTask;
+        this.postCloseTaskDone = new AtomicBoolean(false);
 
         this.active = new AtomicBoolean(false);
     }

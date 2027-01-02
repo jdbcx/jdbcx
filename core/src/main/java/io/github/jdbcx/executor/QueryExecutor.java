@@ -47,6 +47,7 @@ import io.github.jdbcx.Row;
 import io.github.jdbcx.Threads;
 import io.github.jdbcx.Utils;
 import io.github.jdbcx.VariableTag;
+import io.github.jdbcx.executor.jdbc.JdbcQueryOptions;
 
 public class QueryExecutor extends AbstractExecutor {
     private static final Logger log = LoggerFactory.getLogger(QueryExecutor.class);
@@ -189,7 +190,7 @@ public class QueryExecutor extends AbstractExecutor {
 
         final int parallel = getParallelism(props);
         final JdbcQueryRequest request = new JdbcQueryRequest(query, getResultType(props), getTimeout(props) / 1000,
-                parallel);
+                parallel, JdbcQueryOptions.getFetchSize(props));
         final List<Row> results;
         if (parallel <= 1) {
             final Connection conn = manager.get();
