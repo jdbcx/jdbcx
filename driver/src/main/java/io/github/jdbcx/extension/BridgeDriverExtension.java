@@ -220,16 +220,19 @@ public class BridgeDriverExtension implements DriverExtension {
      * @return non-null new configuration for {@link WebInterpreter}
      */
     static Properties build(QueryContext context, Properties config) {
+        Checker.nonNull(context, "context");
+        Checker.nonNull(config, "config");
         final Properties props = new Properties(config);
-        final Properties bridgeCtx = (Properties) context.get(QueryContext.KEY_BRIDGE);
+        final Properties bridgeCtx = (Properties) Checker.nonNull(context.get(QueryContext.KEY_BRIDGE),
+                "bridge context");
         final JdbcDialect dialect = (JdbcDialect) context.get(QueryContext.KEY_DIALECT);
 
         final String defaultBridgeUrl = OPTION_URL.getValue(bridgeCtx);
         final String path = OPTION_PATH.getValue(config);
 
         String url = OPTION_URL.getValue(config, defaultBridgeUrl);
-        if (url.isEmpty()) {
-            url = defaultBridgeUrl;
+        if (url == null || url.isEmpty()) {
+            url = defaultBridgeUrl != null ? defaultBridgeUrl : Constants.EMPTY_STRING;
         } else if (url != defaultBridgeUrl) { // NOSONAR
             // here url could be different from the server.url returned from bridge server
             updateBridgeConfig(bridgeCtx, url, context.getVariableTag(), OPTION_TOKEN.getValue(config));

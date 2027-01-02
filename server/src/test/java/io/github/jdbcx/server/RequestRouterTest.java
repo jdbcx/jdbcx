@@ -81,6 +81,27 @@ public class RequestRouterTest {
         Assert.assertEquals(response.body, "");
     }
 
+    @Test(groups = { "unit" })
+    public void testNullArguments() {
+        RequestRouter router = new RequestRouter();
+        RequestHandler handler = (request, response) -> 200;
+        Assert.assertEquals(
+                Assert.expectThrows(IllegalArgumentException.class, () -> router.addExact("GET", null, handler))
+                        .getMessage(),
+                "Non-null exactPath is required");
+        Assert.assertEquals(
+                Assert.expectThrows(IllegalArgumentException.class, () -> router.addPrefix("GET", null, handler))
+                        .getMessage(),
+                "Non-null pathPrefix is required");
+        Assert.assertEquals(
+                Assert.expectThrows(IllegalArgumentException.class, () -> router.addExact("GET", "x", null))
+                        .getMessage(),
+                "Non-null handler is required");
+        Assert.assertEquals(
+                Assert.expectThrows(IllegalArgumentException.class, () -> router.setFallback(null)).getMessage(),
+                "Non-null fallback is required");
+    }
+
     private static ServerRequest newRequest(String method, String path) {
         return new ServerRequest(method, path, "", Collections.<String, String>emptyMap(), null, null, null);
     }
