@@ -13,10 +13,10 @@ proposing options on any tradeoff. Humans approve changes to this file.
 
 ## P1 — Performance on the hot path
 
-**Rule:** When execution-path performance conflicts with implementation simplicity, we choose performance.
-**Because:** JDBCX sits on the critical path of every query; throughput and latency are what users feel.
+**Rule:** When execution-path performance conflicts with implementation simplicity, we choose performance; correctness and JDBC compatibility take precedence over both.
+**Because:** JDBCX sits on the critical path of every query; throughput and latency are what users feel, but speed is only valuable when results are right.
 **Example:** Result sets stay streaming, connections are reused, and caches and parallel execution are kept even though they add complexity to the driver and executors.
-**Rejects:** Replacing streaming result sets with an in-memory list because it is simpler.
+**Rejects:** Replacing streaming result sets with an in-memory list because it is simpler, or skipping type validation to go faster at the cost of correct results.
 
 ## P2 — Transparent dynamic queries
 
@@ -67,7 +67,16 @@ proposing options on any tradeoff. Humans approve changes to this file.
 **Example:** The main sources are Java 8 with a multi-release overlay at `src/main/java17`, and CI verifies the Java 8 path with `mvn -Dj8 install`.
 **Rejects:** Raising the baseline to JDK 17 to simplify the code, or using `record`/`var` in Java 8 source.
 
+## P10 — Reuse internal helpers and utilities
+
+**Rule:** When the JDK or a dependency offers an equivalent of an existing internal helper, we choose the internal helper; when shared behavior is needed, extend `Checker`, `Utils`, or another existing utility instead of duplicating it or adding a parallel API.
+**Because:** A single internal implementation keeps validation rules, error messages, and edge-case behavior consistent across modules, and fixes apply everywhere instead of drifting between copies.
+**Example:** Use `Checker.nonNull(value, name)` instead of `Objects.requireNonNull`, and reuse `Checker.isNullOrEmpty` / `isNullOrBlank` rather than local null/blank checks.
+**Rejects:** Adding `Objects.requireNonNull` next to `Checker.nonNull`, or introducing a private validation or string helper when an internal utility already covers the case.
+
 ## Changelog
 
 - 2027-01-01 — Initial set, agreed with Zhichun Wu. P8 retains the Java 8 baseline for now; to be revisited later.
 - 2027-01-01 — Added P9 (downward module dependencies: server → driver → core), requested by Zhichun Wu; placed first as highest priority.
+- 2027-01-02 — Scoped P1: correctness and JDBC compatibility outrank performance; evidence: G1 is the top project goal but no principle ranked correctness above P1.
+- 2027-01-02 — Added P10 (reuse internal helpers and utilities over JDK/dependency equivalents), requested by Zhichun Wu.

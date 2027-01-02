@@ -275,3 +275,9 @@ JDBCX_TEST_PROPERTIES=$PWD/.test-env.properties mvn install
 | `jdbcx:script:ch` | 'select \* from system.numbers limit 1'      | 'select \* from system.numbers limit ' + 50000   | 72                     | 1251                   | 270.65           |
 | `jdbcx:shell:ch`  | echo 'select \* from system.numbers limit 1' | echo 'select \* from system.numbers limit 50000' | 91                     | 650                    | 214.45           |
 | `jdbcx:prql:ch`   | from \`system.numbers\` \| take 1            | from \`system.numbers\` \| take 50000            | 106                    | 1103                   | 184.27           |
+
+## Design Docs
+
+- [PRINCIPLES.md](PRINCIPLES.md) — durable design principles and priority order
+- [GOALS.md](GOALS.md) — success metrics, baselines, targets, and guardrails
+- [GLOSSARY.md](GLOSSARY.md) — canonical project terminology

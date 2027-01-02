@@ -8,6 +8,12 @@ JDBCX extends JDBC with multi-language queries, dynamic query substitution, and 
 - `driver/` — `jdbcx-driver`: JDBC wrapper driver; shades and relocates core/gson/jjwt/jmespath into `io.github.jdbcx.internal.*`
 - `server/` — `jdbcx-server`: standalone HTTP bridge server (bundles the driver)
 
+## Governance
+
+- [PRINCIPLES.md](PRINCIPLES.md) — durable design principles and priority order; load before proposing options on any tradeoff.
+- [GOALS.md](GOALS.md) — success metrics, baselines, targets, and guardrails.
+- [GLOSSARY.md](GLOSSARY.md) — canonical project terminology.
+
 ## Build & Test
 
 Java 8 baseline with a multi-release overlay at `src/main/java17` (there is no `src/main/java21` source directory — the java21 compile setup in the root POM is dead config); JDK 17+ builds compile the overlay via toolchains. CI compiles the Java 8 path with `-Dj8`, which also switches to Java 8-compatible dependency versions.
