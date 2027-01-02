@@ -31,7 +31,7 @@ import io.github.jdbcx.QueryContext;
 import io.github.jdbcx.Result;
 import io.github.jdbcx.Stream;
 
-public class ShellInterpreterTets {
+public class ShellInterpreterTest {
     @Test(groups = "unit")
     public void testBinaryOutput() throws IOException, TimeoutException {
         final String cli = (Constants.IS_WINDOWS ? "type" : "cat") + " target/classes/"
