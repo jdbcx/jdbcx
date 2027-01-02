@@ -27,6 +27,7 @@ import org.testng.Assert;
 import org.testng.annotations.Test;
 
 import io.github.jdbcx.DriverExtension;
+import io.github.jdbcx.ExpandedUrlClassLoader;
 import io.github.jdbcx.Option;
 import io.github.jdbcx.Utils;
 import io.github.jdbcx.extension.PrqlDriverExtension;
@@ -111,6 +112,15 @@ public class DriverInfoTest {
         Assert.assertEquals(new DriverInfo("jdbcx:prql:", props).extensionProps.size(),
                 DefaultDriverExtension.getInstance().getDefaultConfig().size()
                         + new PrqlDriverExtension().getDefaultConfig().size());
+    }
+
+    @Test(groups = { "unit" })
+    public void testCloseCustomClassLoader() {
+        Properties props = new Properties();
+        props.setProperty(Option.CUSTOM_CLASSPATH.getJdbcxName(), "my-classpath");
+        DriverInfo info = new DriverInfo(null, props);
+        Assert.assertTrue(info.customClassLoader instanceof ExpandedUrlClassLoader);
+        info.close();
     }
 
     @Test(groups = { "unit" })
