@@ -45,10 +45,8 @@ import io.github.jdbcx.Option;
 import io.github.jdbcx.Result;
 import io.github.jdbcx.Threads;
 import io.github.jdbcx.Utils;
-import io.github.jdbcx.Version;
 import io.github.jdbcx.WrappedDriver;
 import io.github.jdbcx.driver.ConnectionManager;
-import io.github.jdbcx.driver.ManagedConnection;
 import io.github.jdbcx.driver.WrappedConnection;
 import io.github.jdbcx.executor.WebExecutor;
 import io.micrometer.core.instrument.binder.cache.CaffeineCacheMetrics;
@@ -121,9 +119,9 @@ public abstract class BridgeServer implements RemovalListener<String, QueryInfo>
 
     private final PrometheusMeterRegistry promRegistry;
 
-    private final Cache<String, ServerAcl> acls;
-    private final Cache<String, String> errors;
-    private final Cache<String, QueryInfo> queries;
+    final Cache<String, ServerAcl> acls;
+    final Cache<String, String> errors;
+    final Cache<String, QueryInfo> queries;
 
     protected final HikariDataSource datasource;
     protected final long queryTimeout;
@@ -145,7 +143,7 @@ public abstract class BridgeServer implements RemovalListener<String, QueryInfo>
     protected final Format defaultFormat;
     protected final Compression defaultCompress;
 
-    private final ConfigManager cm;
+    final ConfigManager cm;
     private final Properties essentials;
     private final RequestRouter router;
 
@@ -299,8 +297,7 @@ public abstract class BridgeServer implements RemovalListener<String, QueryInfo>
             Option.SERVER_COMPRESSION.setValue(essentials, defaultCompress.name());
         }
 
-        final QueryHandler queryHandler = new QueryHandler(datasource, cm, auth, acls, queries, errors, querySemaphore,
-                baseUrl, defaultFormat, defaultCompress, queryPassThru);
+        final QueryHandler queryHandler = new QueryHandler(this);
         final ConfigHandler configHandler = new ConfigHandler(datasource, essentials);
         final StatusHandler statusHandler = new StatusHandler(promRegistry, errors);
         router = new RequestRouter().addExact(null, PATH_METRICS, statusHandler::handleMetrics)

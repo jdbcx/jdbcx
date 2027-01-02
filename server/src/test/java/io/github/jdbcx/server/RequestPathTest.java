@@ -196,7 +196,7 @@ public class RequestPathTest {
     public void testQueryErrors() throws Exception {
         Response response = request("GET", "query?q=" + Utils.encode("select * from missing_table"), null);
         Assert.assertEquals(response.code, HttpURLConnection.HTTP_INTERNAL_ERROR);
-        Assert.assertTrue(response.body.length() > 0, "Query error should be returned");
+        Assert.assertFalse(response.body.isEmpty(), "Query error should be returned");
 
         response = request("GET", "async?q=" + Utils.encode("select * from missing_table"), null);
         Assert.assertEquals(response.code, HttpURLConnection.HTTP_INTERNAL_ERROR);

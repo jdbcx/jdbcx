@@ -72,20 +72,40 @@ final class QueryHandler {
     private final Compression defaultCompress;
     private final boolean queryPassThru;
 
-    QueryHandler(HikariDataSource datasource, ConfigManager cm, boolean auth, Cache<String, ServerAcl> acls,
-            Cache<String, QueryInfo> queries, Cache<String, String> errors, Semaphore querySemaphore, String baseUrl,
-            Format defaultFormat, Compression defaultCompress, boolean queryPassThru) {
-        this.datasource = datasource;
-        this.cm = cm;
-        this.auth = auth;
-        this.acls = acls;
-        this.queries = queries;
-        this.errors = errors;
-        this.querySemaphore = querySemaphore;
-        this.baseUrl = baseUrl;
-        this.defaultFormat = defaultFormat;
-        this.defaultCompress = defaultCompress;
-        this.queryPassThru = queryPassThru;
+    private static final class PathInfo {
+        final QueryMode mode;
+        final String path;
+
+        PathInfo(QueryMode mode, String path) {
+            this.mode = mode;
+            this.path = path;
+        }
+    }
+
+    private static final class QueryTarget {
+        final String qid;
+        final Format format;
+        final Compression compress;
+
+        QueryTarget(String qid, Format format, Compression compress) {
+            this.qid = qid;
+            this.format = format;
+            this.compress = compress;
+        }
+    }
+
+    QueryHandler(BridgeServer server) {
+        this.datasource = server.datasource;
+        this.cm = server.cm;
+        this.auth = server.auth;
+        this.acls = server.acls;
+        this.queries = server.queries;
+        this.errors = server.errors;
+        this.querySemaphore = server.querySemaphore;
+        this.baseUrl = server.baseUrl;
+        this.defaultFormat = server.defaultFormat;
+        this.defaultCompress = server.defaultCompress;
+        this.queryPassThru = server.queryPassThru;
     }
 
     static Properties extractConfig(Map<String, String> headers, Map<String, String> params, boolean queryPassThru) {
@@ -127,9 +147,9 @@ final class QueryHandler {
             if (!claims.isEmpty()) {
                 ServerAcl acl = acls.getIfPresent(token);
                 if (acl == null) {
-                    acls.put(token,
-                            acl = new ServerAcl(claims.get(BridgeServer.CLAIM_ALLOWED_HOSTS),
-                                    claims.get(BridgeServer.CLAIM_ALLOWED_IPS)));
+                    acl = new ServerAcl(claims.get(BridgeServer.CLAIM_ALLOWED_HOSTS),
+                            claims.get(BridgeServer.CLAIM_ALLOWED_IPS));
+                    acls.put(token, acl);
                 }
                 if (acl.isValid(address)) {
                     log.debug("Authorized request from user [%s] at [%s]", claims.get(BridgeServer.CLAIM_SUBJECT),
@@ -142,13 +162,19 @@ final class QueryHandler {
         return false;
     }
 
-    private Request create(ServerRequest sreq, QueryMode mode, String rawParams, String qid, String query, String txid,
-            Format format, Compression compress, String token, String user, String client, String tenant)
-            throws IOException {
+    private Request create(ServerRequest sreq, QueryMode mode, String qid, String query, Format format,
+            Compression compress) throws IOException {
         if (mode != QueryMode.MUTATION && Checker.isNullOrBlank(query)) {
             query = Stream.readAllAsString(sreq.getBody());
         }
 
+        final Map<String, String> headers = sreq.getHeaders();
+        final Map<String, String> params = Utils.toKeyValuePairs(sreq.getRawQuery(), '&', true);
+        final String txid = RequestParameter.TRANSACTION_ID.getValue(headers, params, Constants.EMPTY_STRING);
+        final String user = RequestParameter.USER.getValue(headers, params);
+        final String client = RequestParameter.AGENT.getValue(headers, params);
+        final String tenant = RequestParameter.TENANT_ID.getValue(headers, params);
+        String token = sreq.getAccessToken();
         final QueryInfo info;
         final Request request;
         if (Checker.isNullOrBlank(query) && !Checker.isNullOrEmpty(qid) && (info = queries.getIfPresent(qid)) != null) {
@@ -162,22 +188,110 @@ final class QueryHandler {
                     // ignore the error for security reason
                 }
             }
-            request = new Request(sreq.getMethod(), mode, rawParams, qid, query, txid, format, compress, token, user,
-                    client, tenant, ConnectionManager.findDialect(client));
+            request = new Request(sreq.getMethod(), mode, sreq.getRawQuery(), qid, query, txid, format, compress, token,
+                    user, client, tenant, ConnectionManager.findDialect(client));
         }
         return request;
+    }
+
+    private static String getParameter(Map<String, String> params, RequestParameter parameter, String defaultValue) {
+        final String value = parameter.getValue(null, params, Constants.EMPTY_STRING);
+        return Checker.isNullOrEmpty(value) ? defaultValue : value;
+    }
+
+    private static PathInfo parsePath(String path) {
+        final int index = path.indexOf('/');
+        final QueryMode mode = QueryMode.fromPath(index > 0 ? path.substring(0, index) : path, null);
+        if (mode != null) {
+            return new PathInfo(mode, index > 0 ? path.substring(index + 1) : Constants.EMPTY_STRING);
+        }
+        return new PathInfo(null, path);
+    }
+
+    private QueryTarget resolveTarget(String path, String qid, Map<String, String> headers,
+            Map<String, String> params) {
+        final Compression compress = Compression.fromEncoding(headers.get(RequestParameter.COMPRESSION.header()),
+                defaultCompress);
+        final Format format = Format.fromMimeType(headers.get(RequestParameter.FORMAT.header()), defaultFormat);
+        final List<String> parts = Utils.split(path, '.');
+        final int size = parts.size();
+        if (size >= 3) {
+            return resolveCompound(parts, qid, compress, format, params);
+        } else if (size == 2) {
+            return resolveFile(parts, qid, compress, format, params);
+        }
+        return resolveSimple(path, qid, compress, format, params);
+    }
+
+    private static QueryTarget resolveCompound(List<String> parts, String qid, Compression compress, Format format,
+            Map<String, String> params) {
+        final int size = parts.size();
+        compress = Compression.fromFileExtension(
+                getParameter(params, RequestParameter.COMPRESSION, parts.get(size - 1)), compress);
+        format = Format.fromFileExtension(getParameter(params, RequestParameter.FORMAT, parts.get(size - 2)), format);
+        if (Checker.isNullOrEmpty(qid)) {
+            qid = String.join(".", parts.subList(0, size - 2));
+        }
+        return new QueryTarget(qid, format, compress);
+    }
+
+    private static QueryTarget resolveFile(List<String> parts, String qid, Compression compress, Format format,
+            Map<String, String> params) {
+        final String ext = parts.get(1);
+        final Compression c = Compression.fromFileExtension(ext, null);
+        if (c != null) {
+            final String compressParam = RequestParameter.COMPRESSION.getValue(null, params, Constants.EMPTY_STRING);
+            compress = Checker.isNullOrEmpty(compressParam) ? c
+                    : Compression.fromFileExtension(compressParam, compress);
+        } else {
+            format = Format.fromFileExtension(getParameter(params, RequestParameter.FORMAT, ext), format);
+        }
+        if (Checker.isNullOrEmpty(qid)) {
+            qid = parts.get(0);
+        }
+        return new QueryTarget(qid, format, compress);
+    }
+
+    private static QueryTarget resolveSimple(String path, String qid, Compression compress, Format format,
+            Map<String, String> params) {
+        if (Checker.isNullOrEmpty(qid)) {
+            qid = path;
+            final String compressParam = RequestParameter.COMPRESSION.getValue(null, params, Constants.EMPTY_STRING);
+            if (!Checker.isNullOrEmpty(compressParam)) {
+                compress = Compression.fromFileExtension(compressParam, compress);
+            }
+            final String formatParam = RequestParameter.FORMAT.getValue(null, params, Constants.EMPTY_STRING);
+            if (!Checker.isNullOrEmpty(formatParam)) {
+                format = Format.fromFileExtension(formatParam, format);
+            }
+        }
+        return new QueryTarget(qid, format, compress);
+    }
+
+    private static QueryMode resolveMode(QueryMode defaultMode, String qid, Map<String, String> headers,
+            Map<String, String> params) {
+        final String queryMode = RequestParameter.MODE.getValue(headers, params, Constants.EMPTY_STRING);
+        if (!queryMode.isEmpty()) {
+            return QueryMode.of(queryMode);
+        }
+        if (defaultMode != null) {
+            return defaultMode;
+        }
+        return Checker.isNullOrEmpty(qid) ? QueryMode.SUBMIT : QueryMode.DIRECT;
+    }
+
+    private static boolean requiresAcl(Request request) {
+        final QueryMode mode = request.getQueryMode();
+        return mode == QueryMode.ASYNC || mode == QueryMode.BATCH || mode == QueryMode.DIRECT
+                || mode == QueryMode.MUTATION;
     }
 
     int handleEncrypt(ServerRequest request, ServerResponse response) throws IOException {
         final Map<String, String> params = Utils.toKeyValuePairs(request.getRawQuery(), '&', true);
         final Map<String, String> headers = request.getHeaders();
         final String qid = RequestParameter.QUERY_ID.getValue(headers, params, Constants.EMPTY_STRING);
-        final String txid = RequestParameter.TRANSACTION_ID.getValue(headers, params, Constants.EMPTY_STRING);
         return respondEncrypt(request.getClientAddress(),
-                create(request, QueryMode.DIRECT, request.getRawQuery(), qid, Constants.EMPTY_STRING, txid,
-                        Format.JSON, Compression.NONE, request.getAccessToken(),
-                        RequestParameter.USER.getValue(headers, params), RequestParameter.AGENT.getValue(headers, params),
-                        RequestParameter.TENANT_ID.getValue(headers, params)),
+                create(request, QueryMode.DIRECT, qid, Constants.EMPTY_STRING, Format.JSON, Compression.NONE),
                 response);
     }
 
@@ -185,100 +299,32 @@ final class QueryHandler {
         final Map<String, String> params = Utils.toKeyValuePairs(request.getRawQuery(), '&', true);
         final Map<String, String> headers = request.getHeaders();
         final String qid = RequestParameter.QUERY_ID.getValue(headers, params, Constants.EMPTY_STRING);
-        final String txid = RequestParameter.TRANSACTION_ID.getValue(headers, params, Constants.EMPTY_STRING);
         return respondRegister(request.getClientAddress(),
-                create(request, QueryMode.DIRECT, request.getRawQuery(), qid, Constants.EMPTY_STRING, txid,
-                        Format.JSON, Compression.NONE, request.getAccessToken(),
-                        RequestParameter.USER.getValue(headers, params), RequestParameter.AGENT.getValue(headers, params),
-                        RequestParameter.TENANT_ID.getValue(headers, params)),
+                create(request, QueryMode.DIRECT, qid, Constants.EMPTY_STRING, Format.JSON, Compression.NONE),
                 response);
     }
 
     int handleQuery(ServerRequest request, ServerResponse response) throws IOException {
-        String path = request.getPath();
         final Map<String, String> headers = request.getHeaders();
         final Map<String, String> params = Utils.toKeyValuePairs(request.getRawQuery(), '&', true);
-        String qid = RequestParameter.QUERY_ID.getValue(headers, params, Constants.EMPTY_STRING);
-        String txid = RequestParameter.TRANSACTION_ID.getValue(headers, params, Constants.EMPTY_STRING);
+        final String qid = RequestParameter.QUERY_ID.getValue(headers, params, Constants.EMPTY_STRING);
+        final PathInfo pathInfo = parsePath(request.getPath());
+        final QueryTarget target = resolveTarget(pathInfo.path, qid, headers, params);
+        final QueryMode mode = resolveMode(pathInfo.mode, target.qid, headers, params);
+        final Request queryRequest = create(request, mode, target.qid,
+                RequestParameter.QUERY.getValue(headers, params, Constants.EMPTY_STRING), target.format,
+                target.compress);
+        return executeQuery(request, headers, params, queryRequest, response);
+    }
 
-        final QueryMode defaultMode;
-        final int index = path.indexOf('/');
-        QueryMode m = QueryMode.fromPath(index > 0 ? path.substring(0, index) : path, null);
-        if (m != null) {
-            defaultMode = m;
-            if (index > 0) {
-                path = path.substring(index + 1);
-            } else {
-                path = Constants.EMPTY_STRING;
-            }
-        } else {
-            defaultMode = null;
-        }
-
-        // priorities: header > parameter > path > default
-        final String compressParam = RequestParameter.COMPRESSION.getValue(null, params, Constants.EMPTY_STRING);
-        final String formatParam = RequestParameter.FORMAT.getValue(null, params, Constants.EMPTY_STRING);
-
-        List<String> parts = Utils.split(path, '.');
-        int size = parts.size();
-        Compression compress = Compression.fromEncoding(headers.get(RequestParameter.COMPRESSION.header()),
-                defaultCompress);
-        Format format = Format.fromMimeType(headers.get(RequestParameter.FORMAT.header()), defaultFormat);
-        if (size >= 3) { // my.tsv.gz
-            compress = Compression.fromFileExtension(
-                    Checker.isNullOrEmpty(compressParam) ? parts.get(size - 1) : compressParam, compress);
-            format = Format.fromFileExtension(Checker.isNullOrEmpty(formatParam) ? parts.get(size - 2) : formatParam,
-                    format);
-            if (Checker.isNullOrEmpty(qid)) {
-                qid = String.join(".", parts.subList(0, size - 2));
-            }
-        } else if (size == 2) { // my.gz or my.tsv
-            String ext = parts.get(1);
-            Compression c = Compression.fromFileExtension(ext, null);
-            if (c != null) {
-                compress = Checker.isNullOrEmpty(compressParam) ? c
-                        : Compression.fromFileExtension(compressParam, compress);
-            } else {
-                format = Format.fromFileExtension(Checker.isNullOrEmpty(formatParam) ? ext : formatParam, format);
-            }
-            if (Checker.isNullOrEmpty(qid)) {
-                qid = parts.get(0);
-            }
-        } else if (Checker.isNullOrEmpty(qid)) {
-            qid = path;
-            if (!Checker.isNullOrEmpty(compressParam)) {
-                compress = Compression.fromFileExtension(compressParam, compress);
-            }
-            if (!Checker.isNullOrEmpty(formatParam)) {
-                format = Format.fromFileExtension(formatParam, format);
-            }
-        }
-
-        final String queryMode = RequestParameter.MODE.getValue(headers, params, Constants.EMPTY_STRING);
-        final QueryMode mode;
-        if (queryMode.isEmpty()) {
-            if (defaultMode != null) {
-                mode = defaultMode;
-            } else if (Checker.isNullOrEmpty(qid)) {
-                mode = QueryMode.SUBMIT;
-            } else {
-                mode = QueryMode.DIRECT;
-            }
-        } else {
-            mode = QueryMode.of(queryMode);
-        }
-        final Request queryRequest = create(request, mode, request.getRawQuery(), qid,
-                RequestParameter.QUERY.getValue(headers, params, Constants.EMPTY_STRING), txid, format, compress,
-                request.getAccessToken(), RequestParameter.USER.getValue(headers, params),
-                RequestParameter.AGENT.getValue(headers, params), RequestParameter.TENANT_ID.getValue(headers, params));
-
+    private int executeQuery(ServerRequest request, Map<String, String> headers, Map<String, String> params,
+            Request queryRequest, ServerResponse response) throws IOException {
         if (Checker.isNullOrBlank(queryRequest.getQuery())) {
             log.warn("Non-existent or expired %s", queryRequest);
             return response.send(HttpURLConnection.HTTP_NOT_FOUND);
         } else if (BridgeServer.METHOD_HEAD.equals(queryRequest.getMethod())) {
             return response.send(HttpURLConnection.HTTP_OK);
-        } else if ((queryRequest.getQueryMode() == QueryMode.ASYNC || queryRequest.getQueryMode() == QueryMode.BATCH
-                || queryRequest.getQueryMode() == QueryMode.DIRECT || queryRequest.getQueryMode() == QueryMode.MUTATION)
+        } else if (requiresAcl(queryRequest)
                 && !checkAcl(queryRequest.getQueryInfo().token, request.getClientAddress().getAddress())) {
             return response.send(HttpURLConnection.HTTP_FORBIDDEN);
         }
@@ -415,7 +461,7 @@ final class QueryHandler {
         return responseCode;
     }
 
-    private int queryAsync(Request request, Properties config, ServerResponse response) throws IOException {
+    private int queryAsync(Request request, ServerResponse response) throws IOException {
         final QueryInfo info = request.getQueryInfo();
         log.debug("Executing async query [%s]...", info.qid);
 
@@ -545,7 +591,7 @@ final class QueryHandler {
             }
             case ASYNC: {
                 setResponseHeaders(request, response);
-                responseCode = queryAsync(request, config, response);
+                responseCode = queryAsync(request, response);
                 break;
             }
             case BATCH:

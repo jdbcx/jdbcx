@@ -26,8 +26,8 @@ public interface ServerResponse {
         if (len % 2 != 0) {
             throw new IllegalArgumentException("Even number of headers required but we got " + len);
         }
-        for (int i = 0; i < len; i++) {
-            setHeader(headers[i++], headers[i]);
+        for (int i = 0; i < len; i += 2) {
+            setHeader(headers[i], headers[i + 1]);
         }
     }
 

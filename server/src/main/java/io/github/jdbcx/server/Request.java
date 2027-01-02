@@ -179,7 +179,7 @@ public class Request {
 
         Request other = (Request) obj;
         return method.equals(other.method) && mode == other.mode && rawParams.equals(other.rawParams)
-                && info.equals(other.info) && dialect.equals(other.dialect);
+                && hasQid == other.hasQid && info.equals(other.info) && dialect.equals(other.dialect);
     }
 
     @Override
