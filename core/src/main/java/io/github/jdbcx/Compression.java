@@ -40,11 +40,11 @@ public enum Compression {
     // https://www.iana.org/assignments/media-types/application/zstd
     ZSTD("application/zstd", "zstd", "zst", (byte) 0x28, (byte) 0xB5, (byte) 0x2F, (byte) 0xFD);
 
-    private String mimeType;
-    private String encoding;
-    private String fileExt;
-    private String fileExtWithDot;
-    private byte[] magicBytes;
+    private final String mimeType;
+    private final String encoding;
+    private final String fileExt;
+    private final String fileExtWithDot;
+    private final byte[] magicBytes;
 
     // and maybe magic bytes?
     Compression(String mimeType, String encoding, String fileExt, byte... magicBytes) {

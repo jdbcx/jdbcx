@@ -467,7 +467,7 @@ public class JdbcInterpreter extends AbstractInterpreter {
                 builder.append(',').append(JSON_PROP_PRIMARY_KEY).append('[');
                 if (columMappings.size() == 1) {
                     builder.append(String.join(",", columMappings.values().iterator().next().stream()
-                            .sorted((x, y) -> x.position - y.position).map(x -> JsonHelper.encode(x.column))
+                            .sorted((x, y) -> Integer.compare(x.position, y.position)).map(x -> JsonHelper.encode(x.column))
                             .collect(Collectors.toList())));
                 } else {
                     for (Entry<String, List<OrderedColumn>> e : columMappings.entrySet()) {
@@ -479,7 +479,7 @@ public class JdbcInterpreter extends AbstractInterpreter {
                         builder.append('{').append(Constants.JSON_PROP_NAME).append(JsonHelper.encode(e.getKey()))
                                 .append(',')
                                 .append(JSON_PROP_COLUMNS).append('[').append(String.join(",", e.getValue().stream()
-                                        .sorted((x, y) -> x.position - y.position).map(x -> JsonHelper.encode(x.column))
+                                        .sorted((x, y) -> Integer.compare(x.position, y.position)).map(x -> JsonHelper.encode(x.column))
                                         .collect(Collectors.toList())))
                                 .append(']').append('}');
                     }
@@ -517,7 +517,7 @@ public class JdbcInterpreter extends AbstractInterpreter {
                 builder.append('{').append(Constants.JSON_PROP_NAME).append(JsonHelper.encode(e.getKey())).append(',')
                         .append(JSON_PROP_COLUMNS).append('[')
                         .append(String.join(",", e.getValue().stream()
-                                .sorted((x, y) -> x.position - y.position).map(x -> JsonHelper.encode(x.column))
+                                .sorted((x, y) -> Integer.compare(x.position, y.position)).map(x -> JsonHelper.encode(x.column))
                                 .collect(Collectors.toList())))
                         .append(']').append('}');
             }

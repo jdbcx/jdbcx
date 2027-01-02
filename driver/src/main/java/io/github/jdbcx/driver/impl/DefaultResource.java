@@ -39,8 +39,9 @@ abstract class DefaultResource extends DefaultWrapper implements AutoCloseable {
         this.closed = new AtomicBoolean();
         this.warning = new AtomicReference<>();
 
-        if ((this.parent = parent) != null) {
-            parent.add(this);
+        this.parent = parent;
+        if (this.parent != null) {
+            this.parent.add(this);
         }
         this.children = Collections.synchronizedSet(new LinkedHashSet<>());
     }

@@ -53,6 +53,7 @@ import io.github.jdbcx.Utils;
 public class SslContextProvider {
     private static final SslContextProvider instance = new SslContextProvider();
     private static final char[] EMPTY_PASSWORD = new char[0];
+    private static final SecureRandom RANDOM = new SecureRandom();
 
     static final String PEM_HEADER_PREFIX = "---BEGIN ";
     static final String PEM_HEADER_SUFFIX = " PRIVATE KEY---";
@@ -174,12 +175,11 @@ public class SslContextProvider {
             ctx = SSLContext.getInstance(Option.SSL_PROTOCOL.getValue(props));
             TrustManager[] tms = null;
             KeyManager[] kms = null;
-            SecureRandom sr = null;
+            SecureRandom sr = RANDOM;
 
             if ("none".equalsIgnoreCase(sslMode)) {
                 tms = new TrustManager[] { new NonValidatingTrustManager() };
                 kms = new KeyManager[0];
-                sr = new SecureRandom();
             } else if ("strict".equalsIgnoreCase(sslMode)) {
                 if (clientCert != null && !clientCert.isEmpty()) {
                     KeyManagerFactory factory = KeyManagerFactory
@@ -196,7 +196,6 @@ public class SslContextProvider {
                             Option.SSL_KEY_ALGORITHM.getValue(props)));
                     tms = factory.getTrustManagers();
                 }
-                sr = new SecureRandom();
             } else {
                 throw new IllegalArgumentException(Utils.format("unspported ssl mode '%s'", sslMode));
             }

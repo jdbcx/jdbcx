@@ -130,7 +130,7 @@ public class LongValue extends AbstractValue {
         super(factory, nullable);
         if (value == null) {
             this.isNull = true;
-            this.value = factory.getDefaultLong();
+            this.value = this.factory.getDefaultLong();
         } else {
             this.isNull = false;
             this.value = value;

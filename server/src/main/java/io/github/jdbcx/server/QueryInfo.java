@@ -38,8 +38,8 @@ final class QueryInfo implements AutoCloseable, Serializable {
     final String user;
     final String client;
 
-    private transient AtomicReference<Result<?>> result;
-    private transient AtomicReference<AutoCloseable[]> resources;
+    private final transient AtomicReference<Result<?>> result;
+    private final transient AtomicReference<AutoCloseable[]> resources;
 
     QueryInfo(String qid, String query, String txid, Format format, Compression compress, String token, String tenant,
             String user, String client) {

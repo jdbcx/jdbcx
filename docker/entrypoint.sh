@@ -18,7 +18,7 @@ run_cli() {
 
 run_server() {
     local log_conf_file="${BASE_DIR}/simplelogger.properties"
-    if [ ! -f ${log_conf_file} ]; then
+    if [[ ! -f "${log_conf_file}" ]]; then
         cat << EOF > ${log_conf_file}
 org.slf4j.simpleLogger.defaultLogLevel=info
 org.slf4j.simpleLogger.log.io.github.jdbcx=debug
@@ -37,7 +37,7 @@ EOF
         ${SERVER_OPTS} io.github.jdbcx.server.BridgeServer
 }
 
-if [ "$#" == "1" ] && [ "$1" == "server" ]; then
+if [[ "$#" -eq 1 && "$1" == "server" ]]; then
     run_server
 else
     run_cli "$@"

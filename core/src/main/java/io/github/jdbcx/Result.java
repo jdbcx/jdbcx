@@ -563,7 +563,8 @@ public final class Result<T> implements AutoCloseable {
 
     public Iterable<Row> rows() {
         active.compareAndSet(false, true);
-        return rows.get();
+        final Iterable<Row> value = rows.get();
+        return value != null ? value : Collections.emptyList();
     }
 
     @Override

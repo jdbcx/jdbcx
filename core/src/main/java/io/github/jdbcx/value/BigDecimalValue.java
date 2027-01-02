@@ -47,7 +47,7 @@ public class BigDecimalValue extends ObjectValue<BigDecimal> {
         super(factory, nullable, value);
         this.scale = this.factory.getDecimalScale();
         if (!nullable && value == null) {
-            set(factory.getDefaultBigDecimal());
+            set(this.factory.getDefaultBigDecimal());
         }
     }
 
@@ -55,7 +55,7 @@ public class BigDecimalValue extends ObjectValue<BigDecimal> {
         super(factory, nullable, value);
         this.scale = scale;
         if (!nullable && value == null) {
-            set(factory.getDefaultBigDecimal());
+            set(this.factory.getDefaultBigDecimal());
         }
     }
 
