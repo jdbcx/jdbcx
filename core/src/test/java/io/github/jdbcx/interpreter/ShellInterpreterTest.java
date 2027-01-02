@@ -18,6 +18,7 @@ package io.github.jdbcx.interpreter;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.file.Paths;
 import java.util.Properties;
 import java.util.concurrent.TimeoutException;
 
@@ -34,8 +35,8 @@ import io.github.jdbcx.Stream;
 public class ShellInterpreterTest {
     @Test(groups = "unit")
     public void testBinaryOutput() throws IOException, TimeoutException {
-        final String cli = (Constants.IS_WINDOWS ? "type" : "cat") + " target/classes/"
-                + Constants.class.getName().replace('.', '/') + ".class";
+        final String cli = (Constants.IS_WINDOWS ? "type " : "cat ")
+                + Paths.get("target/classes", Constants.class.getName().replace('.', '/') + ".class");
         Properties config = new Properties();
         Properties props = new Properties();
         try (QueryContext context = QueryContext.newContext()) {

@@ -16,7 +16,6 @@
 package io.github.jdbcx.driver;
 
 import java.io.IOException;
-import java.net.URLClassLoader;
 import java.sql.Driver;
 import java.sql.DriverPropertyInfo;
 import java.sql.SQLException;
@@ -289,8 +288,8 @@ final class DriverInfo {
     }
 
     void close() {
-        if (customClassLoader instanceof URLClassLoader) {
-            URLClassLoader ucl = (URLClassLoader) customClassLoader;
+        if (customClassLoader instanceof ExpandedUrlClassLoader) {
+            ExpandedUrlClassLoader ucl = (ExpandedUrlClassLoader) customClassLoader;
             ucl.clearAssertionStatus();
             try {
                 ucl.close();
