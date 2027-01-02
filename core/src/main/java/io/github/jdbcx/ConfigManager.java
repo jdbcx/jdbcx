@@ -375,19 +375,18 @@ public abstract class ConfigManager {
         if (keyFile == null) {
             keyFile = secretKeyFile;
         }
-        if (Files.exists(keyFile)) {
-            if (Checker.isNullOrEmpty(algorithm)) {
-                algorithm = algorithmName;
-            }
-            try {
-                return new SecretKeySpec(
-                        Utils.fromBase64(Stream.readAllBytes(new FileInputStream(keyFile.toFile())), true),
-                        algorithm);
-            } catch (IOException e) {
-                throw new IllegalArgumentException(Utils.format("Failed to load secret file [%s]", keyFile), e);
-            }
-        } else {
+        if (keyFile == null || !Files.exists(keyFile)) {
             throw new IllegalArgumentException(Utils.format("Missing secret file [%s]", keyFile));
+        }
+        if (Checker.isNullOrEmpty(algorithm)) {
+            algorithm = algorithmName;
+        }
+        try {
+            return new SecretKeySpec(
+                    Utils.fromBase64(Stream.readAllBytes(new FileInputStream(keyFile.toFile())), true),
+                    algorithm);
+        } catch (IOException e) {
+            throw new IllegalArgumentException(Utils.format("Failed to load secret file [%s]", keyFile), e);
         }
     }
 

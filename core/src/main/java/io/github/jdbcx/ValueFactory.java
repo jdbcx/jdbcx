@@ -33,6 +33,7 @@ import java.time.format.DateTimeFormatterBuilder;
 import java.time.temporal.ChronoField;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Properties;
 import java.util.TimeZone;
 
@@ -132,7 +133,7 @@ public class ValueFactory implements Serializable {
     }
 
     public static ValueFactory getInstance() {
-        return InstanceHolder.instance;
+        return Objects.requireNonNull(InstanceHolder.instance);
     }
 
     static DateTimeFormatter newFormatter(String format) {

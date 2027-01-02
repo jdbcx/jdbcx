@@ -29,6 +29,18 @@ import io.github.jdbcx.ValueFactory;
 
 public class BigDecimalValueTest extends BaseValueTest {
     @Test(groups = { "unit" })
+    public void testNullFactoryFallback() {
+        ValueFactory factory = ValueFactory.getInstance();
+        BigDecimalValue value = new BigDecimalValue(null, false, (BigDecimal) null);
+        Assert.assertEquals(value.getFactory(), factory);
+        Assert.assertEquals(value.asObject(), factory.getDefaultBigDecimal());
+
+        value = new BigDecimalValue(null, false, 1, null);
+        Assert.assertEquals(value.getFactory(), factory);
+        Assert.assertEquals(value.asObject(), factory.getDefaultBigDecimal());
+    }
+
+    @Test(groups = { "unit" })
     public void testSet() {
         ValueFactory factory = ValueFactory.getInstance();
         BigDecimalValue value = BigDecimalValue.of(factory, false, 1, null);

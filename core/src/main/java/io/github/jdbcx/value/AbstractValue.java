@@ -184,7 +184,11 @@ abstract class AbstractValue implements Value {
 
     @Override
     public OffsetDateTime asOffsetDateTime(int scale) {
-        return isNull() ? null : asDateTime(scale).atOffset(factory.getZoneOffset());
+        if (isNull()) {
+            return null;
+        }
+        final LocalDateTime value = asDateTime(scale);
+        return value != null ? value.atOffset(factory.getZoneOffset()) : null;
     }
 
     @Override
@@ -194,7 +198,11 @@ abstract class AbstractValue implements Value {
 
     @Override
     public ZonedDateTime asZonedDateTime(int scale) {
-        return isNull() ? null : asDateTime(scale).atZone(factory.getZoneId());
+        if (isNull()) {
+            return null;
+        }
+        final LocalDateTime value = asDateTime(scale);
+        return value != null ? value.atZone(factory.getZoneId()) : null;
     }
 
     @Override

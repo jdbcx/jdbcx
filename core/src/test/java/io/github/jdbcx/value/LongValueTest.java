@@ -19,6 +19,7 @@ import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.time.format.DateTimeParseException;
 
+import org.testng.Assert;
 import org.testng.annotations.Test;
 
 import io.github.jdbcx.BaseValueTest;
@@ -26,6 +27,15 @@ import io.github.jdbcx.Format;
 import io.github.jdbcx.ValueFactory;
 
 public class LongValueTest extends BaseValueTest {
+    @Test(groups = { "unit" })
+    public void testNullFactoryFallback() {
+        ValueFactory factory = ValueFactory.getInstance();
+        LongValue value = new LongValue(null, true, (Long) null);
+        Assert.assertEquals(value.getFactory(), factory);
+        Assert.assertTrue(value.isNull());
+        Assert.assertEquals(value.asLong(), factory.getDefaultLong());
+    }
+
     @Test(groups = { "unit" })
     public void testNullValue() {
         ValueFactory factory = ValueFactory.getInstance();
