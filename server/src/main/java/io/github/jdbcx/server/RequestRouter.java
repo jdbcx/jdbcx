@@ -20,8 +20,9 @@ import java.net.HttpURLConnection;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
-import java.util.Objects;
 import java.util.function.Predicate;
+
+import io.github.jdbcx.Checker;
 
 public final class RequestRouter {
     private static final class Route {
@@ -46,18 +47,18 @@ public final class RequestRouter {
     private RequestHandler fallback;
 
     public RequestRouter addExact(String method, String exactPath, RequestHandler handler) {
-        Objects.requireNonNull(exactPath, "exactPath");
+        Checker.nonNull(exactPath, "exactPath");
         return add(method, path -> path.equals(exactPath), handler);
     }
 
     public RequestRouter addPrefix(String method, String pathPrefix, RequestHandler handler) {
-        Objects.requireNonNull(pathPrefix, "pathPrefix");
+        Checker.nonNull(pathPrefix, "pathPrefix");
         return add(method, path -> path.startsWith(pathPrefix), handler);
     }
 
     private RequestRouter add(String method, Predicate<String> pathMatcher, RequestHandler handler) {
-        Objects.requireNonNull(pathMatcher, "pathMatcher");
-        Objects.requireNonNull(handler, "handler");
+        Checker.nonNull(pathMatcher, "pathMatcher");
+        Checker.nonNull(handler, "handler");
         Route route = new Route(method, pathMatcher, handler);
         if (route.method != null) {
             methodRoutes.add(route);
@@ -68,7 +69,7 @@ public final class RequestRouter {
     }
 
     public RequestRouter setFallback(RequestHandler fallback) {
-        this.fallback = Objects.requireNonNull(fallback, "fallback");
+        this.fallback = Checker.nonNull(fallback, "fallback");
         return this;
     }
 

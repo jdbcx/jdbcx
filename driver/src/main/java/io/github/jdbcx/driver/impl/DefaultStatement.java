@@ -26,6 +26,7 @@ import java.util.Properties;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import io.github.jdbcx.Checker;
 import io.github.jdbcx.JdbcActivityListener;
 import io.github.jdbcx.QueryContext;
 import io.github.jdbcx.Result;
@@ -73,7 +74,7 @@ public class DefaultStatement extends DefaultResource implements Statement {
         this.rsType = resultSetType;
         this.rsFetchDirection = new AtomicInteger(ResultSet.FETCH_FORWARD);
 
-        this.manager = conn.manager;
+        this.manager = Checker.nonNull(conn, "conn").manager;
         this.queryResult = new QueryResult(warning);
     }
 

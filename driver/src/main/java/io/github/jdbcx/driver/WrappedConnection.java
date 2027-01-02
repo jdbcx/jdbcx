@@ -122,40 +122,67 @@ public class WrappedConnection implements ManagedConnection {
         this.warning = new AtomicReference<>();
     }
 
+    static boolean isPlainQuery(String query, VariableTag tag) {
+        if (query == null || query.isEmpty() || tag == null) {
+            return false;
+        }
+        final char escapeChar = tag.escapeChar();
+        final char leftChar = tag.leftChar();
+        final char variableChar = tag.variableChar();
+        for (int i = 0, len = query.length(); i < len; i++) {
+            final char ch = query.charAt(i);
+            if (ch == escapeChar || ch == leftChar || ch == variableChar) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     protected List<String> handleResults(String query, WrappedStatement stmt) throws SQLException {
         SQLWarning w = null;
-        try (QueryContext context = manager.createContext()) {
-            final ParsedQuery pq = QueryParser.parse(query, manager.getVariableTag(), context.getVariables(),
-                    manager.getConfigManager());
-            final QueryBuilder builder = new QueryBuilder(context, pq, manager, stmt.queryResult);
-            final List<String> queries = builder.build();
-            if (queries.isEmpty()) {
-                return Collections.emptyList();
-            } else if (manager.isUsingDatabaseExtension()) {
-                return Collections.unmodifiableList(queries);
-            }
-
-            w = builder.getLastWarning();
-
+        try {
             final VariableTag tag = manager.getVariableTag();
-            final JdbcActivityListener listener = manager.createDefaultListener(context);
-            final int size = queries.size();
-            Properties props = manager.getExtensionProperties();
-            if (size == 1) {
-                return Collections
-                        .singletonList(ConnectionManager.normalize(
-                                ConnectionManager.convertTo(listener.onQuery(queries.get(0)), String.class), tag,
-                                props));
+            if (isPlainQuery(query, tag)) {
+                if (manager.isUsingDatabaseExtension()) {
+                    return Collections.singletonList(query);
+                } else if (manager.isUsingDefaultExtension()) {
+                    return Collections
+                            .singletonList(ConnectionManager.normalize(query, tag, manager.getExtensionProperties()));
+                }
             }
 
-            // not worthy of running in parallel?
-            List<String> results = new ArrayList<>(size);
-            for (int i = 0; i < size; i++) {
-                String q = queries.get(i);
-                results.add(ConnectionManager.normalize(ConnectionManager.convertTo(listener.onQuery(q), String.class),
-                        tag, props));
+            try (QueryContext context = manager.createContext()) {
+                final ParsedQuery pq = QueryParser.parse(query, tag, context.getVariables(),
+                        manager.getConfigManager());
+                final QueryBuilder builder = new QueryBuilder(context, pq, manager, stmt.queryResult);
+                final List<String> queries = builder.build();
+                if (queries.isEmpty()) {
+                    return Collections.emptyList();
+                } else if (manager.isUsingDatabaseExtension()) {
+                    return Collections.unmodifiableList(queries);
+                }
+
+                w = builder.getLastWarning();
+
+                final JdbcActivityListener listener = manager.createDefaultListener(context);
+                final int size = queries.size();
+                Properties props = manager.getExtensionProperties();
+                if (size == 1) {
+                    return Collections
+                            .singletonList(ConnectionManager.normalize(
+                                    ConnectionManager.convertTo(listener.onQuery(queries.get(0)), String.class), tag,
+                                    props));
+                }
+
+                // not worthy of running in parallel?
+                List<String> results = new ArrayList<>(size);
+                for (int i = 0; i < size; i++) {
+                    String q = queries.get(i);
+                    results.add(ConnectionManager.normalize(
+                            ConnectionManager.convertTo(listener.onQuery(q), String.class), tag, props));
+                }
+                return Collections.unmodifiableList(results);
             }
-            return Collections.unmodifiableList(results);
         } catch (SQLWarning e) {
             stmt.queryResult.setWarnings(SqlExceptionUtils.consolidate(w, e));
             return Collections.singletonList(query);

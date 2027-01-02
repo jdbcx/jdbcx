@@ -51,7 +51,11 @@ public class BridgeDriverExtensionTest {
         props.setProperty("_secret2_", "***");
 
         try (QueryContext context = QueryContext.newContext()) {
-            Assert.assertThrows(NullPointerException.class, () -> BridgeDriverExtension.build(context, props));
+            IllegalArgumentException exp = Assert.expectThrows(IllegalArgumentException.class,
+                    () -> BridgeDriverExtension.build(context, props));
+            Assert.assertEquals(exp.getMessage(), "Non-null bridge context is required");
+            exp = Assert.expectThrows(IllegalArgumentException.class, () -> BridgeDriverExtension.build(null, props));
+            Assert.assertEquals(exp.getMessage(), "Non-null context is required");
             context.put(QueryContext.KEY_BRIDGE, new Properties());
             Properties newProps = BridgeDriverExtension.build(context, props);
             for (Entry<Object, Object> e : props.entrySet()) {

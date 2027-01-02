@@ -36,6 +36,7 @@ import io.github.jdbcx.ByteArrayClassLoader;
 import io.github.jdbcx.Constants;
 import io.github.jdbcx.QueryMode;
 import io.github.jdbcx.Utils;
+import io.github.jdbcx.VariableTag;
 import io.github.jdbcx.WrappedDriver;
 import io.github.jdbcx.executor.jdbc.CombinedResultSet;
 
@@ -175,6 +176,18 @@ public class WrappedConnectionTest extends BaseIntegrationTest {
             Assert.assertFalse(stmt.getMoreResults());
             Assert.assertEquals(stmt.getUpdateCount(), -1);
         }
+    }
+
+    @Test(groups = { "unit" })
+    public void testIsPlainQuery() {
+        Assert.assertTrue(WrappedConnection.isPlainQuery("select 1", VariableTag.BRACE));
+        Assert.assertFalse(WrappedConnection.isPlainQuery(null, VariableTag.BRACE));
+        Assert.assertFalse(WrappedConnection.isPlainQuery("", VariableTag.BRACE));
+        Assert.assertFalse(WrappedConnection.isPlainQuery("select '{{script:1}}'", VariableTag.BRACE));
+        Assert.assertFalse(WrappedConnection.isPlainQuery("select '${x}'", VariableTag.BRACE));
+        Assert.assertFalse(WrappedConnection.isPlainQuery("select '\\'", VariableTag.BRACE));
+        Assert.assertTrue(WrappedConnection.isPlainQuery("select 1", VariableTag.SQUARE_BRACKET));
+        Assert.assertFalse(WrappedConnection.isPlainQuery("select [1]", VariableTag.SQUARE_BRACKET));
     }
 
     @Test(groups = { "unit" })
