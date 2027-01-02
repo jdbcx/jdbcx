@@ -439,7 +439,9 @@ public class CommandLineExecutor extends AbstractExecutor {
                     --parallelism;
                 }
             } else {
-                readTask = null;
+                // Drain stdout asynchronously even in sequential mode, otherwise
+                // the child process may block when its output exceeds the pipe buffer.
+                readTask = fileOutput ? null : readFromProcess(stdOut, output, outputCharset, true);
             }
 
             final long remain = checkTimeout(log, startTime, timeoutMs, writeTask, readTask);
@@ -454,7 +456,9 @@ public class CommandLineExecutor extends AbstractExecutor {
                 throw handleTimeout(log, timeout, writeTask, readTask);
             }
 
-            if (readTask == null) {
+            if (readTask != null) {
+                waitForTask(log, readTask, startTime, timeoutMs);
+            } else {
                 readFromProcess(stdOut, fileOutput ? null : output, outputCharset, false);
             }
 

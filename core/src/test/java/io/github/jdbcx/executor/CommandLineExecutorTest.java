@@ -18,6 +18,8 @@ package io.github.jdbcx.executor;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.charset.Charset;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Properties;
 import java.util.concurrent.TimeoutException;
 
@@ -117,6 +119,20 @@ public class CommandLineExecutorTest {
                                 .execute(null, null, "o", "k"))
                         .trim(),
                 "o k");
+    }
+
+    @Test(dataProvider = "echoCommand", groups = "unit")
+    public void testSequentialFileOutput(String echoCommand) throws IOException, TimeoutException {
+        final Path file = Files.createTempFile("jdbcx-command-", ".txt");
+        try {
+            final CommandLineExecutor executor = new CommandLineExecutor(echoCommand, true, null,
+                    newProperties(null, null, 0, null, null, null));
+            Assert.assertEquals(executor.execute(0, true, 0, null, null, null, file.toFile(), null, "hello"), 0);
+            Assert.assertTrue(
+                    new String(Files.readAllBytes(file), Constants.DEFAULT_CHARSET).trim().contains("hello"));
+        } finally {
+            Files.deleteIfExists(file);
+        }
     }
 
     @Test(dataProvider = "echoScript", groups = "unit")
