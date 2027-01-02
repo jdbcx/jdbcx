@@ -21,6 +21,7 @@ import io.github.jdbcx.Constants;
 import io.github.jdbcx.Format;
 import io.github.jdbcx.JdbcDialect;
 import io.github.jdbcx.QueryMode;
+import io.github.jdbcx.RequestParameter;
 import io.github.jdbcx.Result;
 
 public class Request {
@@ -68,6 +69,9 @@ public class Request {
     }
 
     public int getResultState() {
+        if (info.isClosed()) {
+            return -1;
+        }
         final Result<?> result = info.getResult();
         if (result != null) {
             return result.isActive() ? -1 : 1;
@@ -127,6 +131,18 @@ public class Request {
         return dialect;
     }
 
+    public Integer getFetchSize() {
+        return info.getFetchSize();
+    }
+
+    public Boolean getReadOnly() {
+        return info.getReadOnly();
+    }
+
+    public boolean isTransactionQuery() {
+        return info.isTransactional();
+    }
+
     public String toUrl(String baseUrl) {
         StringBuilder builder = new StringBuilder();
         if (!Checker.isNullOrEmpty(baseUrl)) {
@@ -155,6 +171,76 @@ public class Request {
             url = dialect.getMapper().toRemoteTable(url, info.format, info.compress, result);
         }
         return url;
+    }
+
+    /**
+     * Builds the result URL without repeating the query parameters. Used by async
+     * responses so that following the returned URL claims the cached result instead
+     * of executing the query again.
+     *
+     * @param baseUrl optional base URL
+     * @return result URL
+     */
+    public String toResultUrl(String baseUrl) {
+        StringBuilder builder = new StringBuilder();
+        if (!Checker.isNullOrEmpty(baseUrl)) {
+            builder.append(baseUrl);
+        }
+        builder.append(info.qid).append(info.format.fileExtension());
+        String params = removeControlParameters(rawParams);
+        if (info.compress != Compression.NONE) {
+            if (info.format.supportsCompressionCodec()) {
+                if (!containsParameter(params, "codec")) {
+                    final String codec = "codec=" + info.compress.name();
+                    params = params.isEmpty() ? codec : codec + '&' + params;
+                }
+            } else {
+                builder.append(info.compress.fileExtension());
+            }
+        }
+        if (!params.isEmpty()) {
+            builder.append('?').append(params);
+        }
+        return builder.toString();
+    }
+
+    private static String removeControlParameters(String rawParams) {
+        if (Checker.isNullOrEmpty(rawParams)) {
+            return Constants.EMPTY_STRING;
+        }
+        final String queryParam = RequestParameter.QUERY.parameter();
+        final String qidParam = RequestParameter.QUERY_ID.parameter();
+        final String modeParam = RequestParameter.MODE.parameter();
+        final StringBuilder builder = new StringBuilder();
+        for (String pair : rawParams.split("&")) {
+            if (pair.isEmpty()) {
+                continue;
+            }
+            final int index = pair.indexOf('=');
+            final String key = index >= 0 ? pair.substring(0, index) : pair;
+            if (queryParam.equals(key) || qidParam.equals(key) || modeParam.equals(key)) {
+                continue;
+            }
+            if (builder.length() > 0) {
+                builder.append('&');
+            }
+            builder.append(pair);
+        }
+        return builder.toString();
+    }
+
+    private static boolean containsParameter(String rawParams, String name) {
+        if (Checker.isNullOrEmpty(rawParams)) {
+            return false;
+        }
+        for (String pair : rawParams.split("&")) {
+            final int index = pair.indexOf('=');
+            final String key = index >= 0 ? pair.substring(0, index) : pair;
+            if (name.equals(key)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     @Override

@@ -51,6 +51,10 @@ import io.github.jdbcx.Result;
 import io.github.jdbcx.Utils;
 import io.github.jdbcx.VariableTag;
 import io.github.jdbcx.executor.JdbcExecutor;
+import io.github.jdbcx.executor.jdbc.JdbcQueryOptions;
+import io.github.jdbcx.executor.jdbc.JdbcTransaction;
+import io.github.jdbcx.executor.jdbc.JdbcTransactionGroup;
+import io.github.jdbcx.executor.jdbc.JdbcTransactionScope;
 import io.github.jdbcx.executor.jdbc.SqlExceptionUtils;
 
 public class JdbcInterpreter extends AbstractInterpreter {
@@ -100,7 +104,8 @@ public class JdbcInterpreter extends AbstractInterpreter {
     public static final Option OPTION_DRIVER = Option.of(new String[] { "driver", "JDBC driver class name" });
     public static final List<Option> OPTIONS = Collections
             .unmodifiableList(Arrays.asList(Option.EXEC_ERROR, Option.INPUT_FILE, JdbcExecutor.OPTION_RESULT,
-                    ConfigManager.OPTION_MANAGED, Option.EXEC_TIMEOUT));
+                    ConfigManager.OPTION_MANAGED, Option.EXEC_TIMEOUT, Option.FETCH_SIZE, Option.READ_ONLY,
+                    Option.TRANSACTION));
 
     final static class OrderedColumn {
         final int position;
@@ -717,8 +722,8 @@ public class JdbcInterpreter extends AbstractInterpreter {
     @SuppressWarnings("unchecked")
     protected Connection getConnection(Properties props) throws SQLException {
         final QueryContext context = getContext();
-        final String tenant = (String) context.get(QueryContext.KEY_TENANT);
-        final ConfigManager manager = (ConfigManager) context.get(QueryContext.KEY_CONFIG);
+        final String tenant = context != null ? (String) context.get(QueryContext.KEY_TENANT) : null;
+        final ConfigManager manager = context != null ? (ConfigManager) context.get(QueryContext.KEY_CONFIG) : null;
         final VariableTag tag = getVariableTag();
         if (manager != null) {
             manager.applySecrets(tenant, tag, props);
@@ -732,7 +737,9 @@ public class JdbcInterpreter extends AbstractInterpreter {
         str = Utils.applyVariables(OPTION_URL.getValue(props, defaultConnectionUrl), tag, props);
         if (Checker.isNullOrBlank(str)) {
             // log.debug("Reuse current connection since ")
-            Supplier<Connection> supplier = (Supplier<Connection>) getContext().get(QueryContext.KEY_CONNECTION);
+            Supplier<Connection> supplier = context != null
+                    ? (Supplier<Connection>) context.get(QueryContext.KEY_CONNECTION)
+                    : null;
             if (supplier != null) {
                 return supplier.get();
             }
@@ -769,20 +776,89 @@ public class JdbcInterpreter extends AbstractInterpreter {
         this.executor = new JdbcExecutor(getVariableTag(), config);
     }
 
+    private String getTargetKey(Properties props) {
+        final String id = Option.ID.getValue(props);
+        if (!Checker.isNullOrEmpty(id)) {
+            return "id:" + id;
+        }
+        String url = OPTION_URL.getValue(props, defaultConnectionUrl);
+        if (Checker.isNullOrEmpty(url)) {
+            return "context";
+        }
+        url = Utils.applyVariables(url, getVariableTag(), props);
+        final String properties = OPTION_PROPERTIES.getValue(props, defaultConnectionProps);
+        return "url:" + url + "?" + (properties != null ? properties : Constants.EMPTY_STRING);
+    }
+
     @Override
     public Result<?> interpret(String query, Properties props) {
         Connection conn = null;
+        JdbcTransactionScope scope = null;
+        boolean success = false;
         try {
-            conn = getConnection(props);
-            final Object result = executor.execute(query, conn, props);
+            final Boolean readOnly = JdbcQueryOptions.getReadOnly(props);
+            final boolean useTransaction = JdbcQueryOptions.useTransaction(props);
+            JdbcTransaction transaction = null;
+            if (useTransaction) {
+                final QueryContext context = getContext();
+                final String groupId = props != null ? props.getProperty(JdbcTransactionGroup.PROPERTY_SCOPE) : null;
+                final Properties connectionProps = props;
+                scope = JdbcTransactionGroup.acquire(context, groupId, getTargetKey(props),
+                        () -> getConnection(connectionProps), readOnly, JdbcQueryOptions.getTimeoutMillis(props), null);
+                scope.retain();
+                conn = scope.getConnection();
+                transaction = scope.getTransaction();
+            } else {
+                conn = getConnection(props);
+                if (readOnly != null) {
+                    conn.setReadOnly(readOnly.booleanValue());
+                }
+            }
+
+            final Object result = executor.execute(query, conn, props, transaction);
+            if (scope != null && (!scope.isActive() || scope.isTimedOut())) {
+                throw new SQLException("Transaction has timed out or been rolled back");
+            }
             if (result instanceof ResultSet) { // NOSONAR
+                if (scope != null) {
+                    if (!scope.retain()) {
+                        throw new SQLException("Transaction has timed out or been rolled back");
+                    }
+                    final JdbcTransactionScope txScope = scope;
+                    final Result<?> res = Result.of((ResultSet) result, new Result.Completion() {
+                        @Override
+                        public void onSuccess() {
+                            txScope.release(true);
+                        }
+
+                        @Override
+                        public void onFailure(Throwable error) {
+                            txScope.release(false);
+                        }
+                    });
+                    success = true;
+                    return res;
+                }
+                success = true;
                 return Result.of((ResultSet) result);
             }
 
-            conn.close();
+            success = true;
+            if (scope == null) {
+                conn.close();
+            }
             return Result.of((Long) result);
         } catch (SQLException e) {
-            return handleError(e, query, props, conn);
+            if (scope != null) {
+                scope.release(false);
+            } else if (conn != null && JdbcQueryOptions.useTransaction(props)) {
+                Utils.closeQuietly(conn);
+            }
+            return handleError(e, query, props, scope == null ? conn : null);
+        } finally {
+            if (scope != null) {
+                scope.release(success);
+            }
         }
     }
 }

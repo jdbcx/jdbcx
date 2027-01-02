@@ -64,6 +64,18 @@ from url('http://<my-bridge-server>/query/<unique-id>.parquet?q=select%20%271%27
 select * from {{ table.db.ch-play: select '1' a }}
 ```
 
+## Per-query options
+
+The following HTTP headers (or URL query parameters) apply to one server query:
+
+| Header                  | Parameter | Description                                                                 |
+| ----------------------- | --------- | --------------------------------------------------------------------------- |
+| `x-query-fetch-size`    | `fs`      | JDBC fetch size for the query statement. Unset keeps the driver default.    |
+| `x-query-read-only`     | `ro`      | `true` or `false`, applied once to the connection before execution.         |
+| `x-query-transaction`   | `txn`     | `true` executes the query in a transaction.                                 |
+
+For synchronous queries, the transaction commits after the response has been fully written and rolls back on error or client disconnect. For asynchronous queries the transaction stays with the cached result until the result is fully downloaded or times out. Removing the last row commits; closing early, failure, cancellation, or timeout rolls back. An unclaimed async result is rolled back when it expires from the request cache; an already claimed stream is not interrupted by the cache timeout. The transaction timeout is `jdbcx.server.query.timeout`; `jdbcx.server.request.timeout` bounds the unclaimed request. If both are disabled, a transactional async query is rejected with `400`. No extra connection is opened for timeout or rollback.
+
 ## Configuration
 
 ### Server
@@ -78,6 +90,8 @@ Bridge server uses the same `~/.jdbcx/config.properties` file for configuration.
 | jdbcx.server.port    | Defaults to `8080`                   | Listen port of the server                                                 |
 | jdbcx.server.context | Defaults to `/`                      | Web context of the server, must be ends with `/`                          |
 | jdbcx.server.url     | Defaults to `http://127.0.0.1:8080/` | Bridge server URL that can be accessed remotely, must be ends with `/`    |
+| jdbcx.server.query.timeout | Defaults to `30000`            | Maximum transactional query lifetime in milliseconds (`<= 0` disables)    |
+| jdbcx.server.request.timeout | Defaults to `10000`          | Unclaimed submitted/async request lifetime in milliseconds (`<= 0` disables) |
 
 ### Datasource
 

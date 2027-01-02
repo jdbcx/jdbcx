@@ -16,6 +16,7 @@
 package io.github.jdbcx.server;
 
 import java.io.Serializable;
+import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -26,6 +27,7 @@ import io.github.jdbcx.Compression;
 import io.github.jdbcx.Constants;
 import io.github.jdbcx.Format;
 import io.github.jdbcx.Result;
+import io.github.jdbcx.executor.jdbc.JdbcTransaction;
 
 final class QueryInfo implements AutoCloseable, Serializable {
     final String qid;
@@ -40,6 +42,13 @@ final class QueryInfo implements AutoCloseable, Serializable {
 
     private final transient AtomicReference<Result<?>> result;
     private final transient AtomicReference<AutoCloseable[]> resources;
+    private final transient AtomicReference<JdbcTransaction> transaction;
+
+    private volatile boolean claimed;
+    private volatile boolean closed;
+    private volatile Integer fetchSize;
+    private volatile Boolean readOnly;
+    private volatile boolean transactional;
 
     QueryInfo(String qid, String query, String txid, Format format, Compression compress, String token, String tenant,
             String user, String client) {
@@ -59,6 +68,84 @@ final class QueryInfo implements AutoCloseable, Serializable {
 
         this.result = new AtomicReference<>();
         this.resources = new AtomicReference<>();
+        this.transaction = new AtomicReference<>();
+    }
+
+    synchronized boolean tryClaim() {
+        if (closed || claimed) {
+            return false;
+        }
+        claimed = true;
+        return true;
+    }
+
+    boolean isClaimed() {
+        return claimed;
+    }
+
+    boolean isClosed() {
+        return closed;
+    }
+
+    synchronized boolean closeIfUnclaimed() {
+        final Result<?> r = this.result.get();
+        if (claimed || (r != null && r.isActive())) {
+            return false;
+        }
+        closeInternal();
+        return true;
+    }
+
+    Integer getFetchSize() {
+        return fetchSize;
+    }
+
+    void setFetchSize(Integer fetchSize) {
+        this.fetchSize = fetchSize;
+    }
+
+    Boolean getReadOnly() {
+        return readOnly;
+    }
+
+    void setReadOnly(Boolean readOnly) {
+        this.readOnly = readOnly;
+    }
+
+    boolean isTransactional() {
+        return transactional;
+    }
+
+    void setTransactional(boolean transactional) {
+        this.transactional = transactional;
+    }
+
+    void setTransaction(JdbcTransaction tx) {
+        if (!this.transaction.compareAndSet(null, tx)) {
+            throw new IllegalStateException("Transaction already set");
+        }
+    }
+
+    JdbcTransaction getTransaction() {
+        return transaction.get();
+    }
+
+    void commitTransaction() {
+        final JdbcTransaction tx = transaction.getAndSet(null);
+        if (tx != null) {
+            try {
+                tx.commit();
+            } catch (SQLException e) {
+                throw new IllegalStateException("Failed to commit transaction", e);
+            }
+        }
+    }
+
+    void rollbackTransaction() {
+        final JdbcTransaction tx = transaction.getAndSet(null);
+        if (tx != null) {
+            tx.rollback();
+        }
     }
 
     Result<?> getResult() { // NOSONAR
@@ -110,8 +197,8 @@ final class QueryInfo implements AutoCloseable, Serializable {
         return this;
     }
 
-    @Override
-    public void close() {
+    private void closeInternal() {
+        closed = true;
         final Result<?> r = this.result.getAndUpdate(v -> null);
         if (r != null) {
             try {
@@ -119,6 +206,11 @@ final class QueryInfo implements AutoCloseable, Serializable {
             } catch (Throwable t) { // NOSONAR
                 // ignore
             }
+        }
+
+        final JdbcTransaction tx = this.transaction.getAndSet(null);
+        if (tx != null) {
+            tx.rollback();
         }
 
         final AutoCloseable[] res = this.resources.getAndUpdate(v -> null);
@@ -131,6 +223,11 @@ final class QueryInfo implements AutoCloseable, Serializable {
                 }
             }
         }
+    }
+
+    @Override
+    public synchronized void close() {
+        closeInternal();
     }
 
     @Override

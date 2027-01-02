@@ -37,6 +37,7 @@ import io.github.jdbcx.driver.QueryBuilder;
 import io.github.jdbcx.driver.QueryParser;
 import io.github.jdbcx.driver.QueryResult;
 import io.github.jdbcx.executor.jdbc.CombinedResultSet;
+import io.github.jdbcx.executor.jdbc.JdbcTransactionGroup;
 import io.github.jdbcx.executor.jdbc.SqlExceptionUtils;
 
 /**
@@ -81,39 +82,49 @@ public class DefaultStatement extends DefaultResource implements Statement {
     protected List<String> handleResults(String query) throws SQLException {
         SQLWarning w = null;
         try (QueryContext context = manager.createContext()) {
-            final ParsedQuery pq = QueryParser.parse(query, manager.getVariableTag(), context.getVariables(), manager.getConfigManager());
-            final QueryBuilder builder = new QueryBuilder(context, pq, manager, queryResult);
-            List<String> queries = builder.build();
-            if (queries.isEmpty()) {
-                return Collections.emptyList();
-            } else if (pq.isStaticQuery() && manager.isUsingDatabaseOrDefaultExtension()) {
-                // This is more like a dry-run. It's very different from what're doing in
-                // wrapped statement, which will actually execute the query in database
-                queryResult.setResultSet(ConnectionManager.convertTo(Result.of(queries), ResultSet.class));
-                return Collections.emptyList();
-            }
+            boolean success = false;
+            try {
+                final ParsedQuery pq = QueryParser.parse(query, manager.getVariableTag(), context.getVariables(), manager.getConfigManager());
+                final QueryBuilder builder = new QueryBuilder(context, pq, manager, queryResult);
+                List<String> queries = builder.build();
+                if (queries.isEmpty()) {
+                    success = true;
+                    return Collections.emptyList();
+                } else if (pq.isStaticQuery() && manager.isUsingDatabaseOrDefaultExtension()) {
+                    // This is more like a dry-run. It's very different from what're doing in
+                    // wrapped statement, which will actually execute the query in database
+                    queryResult.setResultSet(ConnectionManager.convertTo(Result.of(queries), ResultSet.class));
+                    success = true;
+                    return Collections.emptyList();
+                }
 
-            w = builder.getLastWarning();
+                w = builder.getLastWarning();
 
-            final VariableTag tag = manager.getVariableTag();
-            final JdbcActivityListener listener = manager.createListener(context);
-            final int size = queries.size();
-            Properties props = manager.getExtensionProperties();
-            if (size == 1) {
-                return Collections
-                        .singletonList(ConnectionManager.normalize(
-                                ConnectionManager.convertTo(listener.onQuery(queries.get(0)), String.class), tag,
-                                props));
-            }
+                final VariableTag tag = manager.getVariableTag();
+                final JdbcActivityListener listener = manager.createListener(context);
+                final int size = queries.size();
+                Properties props = manager.getExtensionProperties();
+                if (size == 1) {
+                    final List<String> result = Collections
+                            .singletonList(ConnectionManager.normalize(
+                                    ConnectionManager.convertTo(listener.onQuery(queries.get(0)), String.class),
+                                    tag, props));
+                    success = true;
+                    return result;
+                }
 
-            // not worthy of running in parallel?
-            List<String> list = new ArrayList<>(size);
-            for (int i = 0; i < size; i++) {
-                String q = queries.get(i);
-                list.add(ConnectionManager.normalize(ConnectionManager.convertTo(listener.onQuery(q), String.class),
-                        tag, props));
+                // not worthy of running in parallel?
+                List<String> list = new ArrayList<>(size);
+                for (int i = 0; i < size; i++) {
+                    String q = queries.get(i);
+                    list.add(ConnectionManager.normalize(
+                            ConnectionManager.convertTo(listener.onQuery(q), String.class), tag, props));
+                }
+                success = true;
+                return Collections.unmodifiableList(list);
+            } finally {
+                JdbcTransactionGroup.finish(context, success);
             }
-            return Collections.unmodifiableList(list);
         } catch (SQLWarning e) {
             queryResult.setWarnings(SqlExceptionUtils.consolidate(w, e));
             return Collections.singletonList(query);

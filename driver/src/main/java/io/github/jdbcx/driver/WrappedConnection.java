@@ -50,6 +50,7 @@ import io.github.jdbcx.QueryContext;
 import io.github.jdbcx.Result;
 import io.github.jdbcx.Utils;
 import io.github.jdbcx.VariableTag;
+import io.github.jdbcx.executor.jdbc.JdbcTransactionGroup;
 import io.github.jdbcx.executor.jdbc.SqlExceptionUtils;
 
 /**
@@ -152,36 +153,46 @@ public class WrappedConnection implements ManagedConnection {
             }
 
             try (QueryContext context = manager.createContext()) {
-                final ParsedQuery pq = QueryParser.parse(query, tag, context.getVariables(),
-                        manager.getConfigManager());
-                final QueryBuilder builder = new QueryBuilder(context, pq, manager, stmt.queryResult);
-                final List<String> queries = builder.build();
-                if (queries.isEmpty()) {
-                    return Collections.emptyList();
-                } else if (manager.isUsingDatabaseExtension()) {
-                    return Collections.unmodifiableList(queries);
-                }
+                boolean success = false;
+                try {
+                    final ParsedQuery pq = QueryParser.parse(query, tag, context.getVariables(),
+                            manager.getConfigManager());
+                    final QueryBuilder builder = new QueryBuilder(context, pq, manager, stmt.queryResult);
+                    final List<String> queries = builder.build();
+                    if (queries.isEmpty()) {
+                        success = true;
+                        return Collections.emptyList();
+                    } else if (manager.isUsingDatabaseExtension()) {
+                        success = true;
+                        return Collections.unmodifiableList(queries);
+                    }
 
-                w = builder.getLastWarning();
+                    w = builder.getLastWarning();
 
-                final JdbcActivityListener listener = manager.createDefaultListener(context);
-                final int size = queries.size();
-                Properties props = manager.getExtensionProperties();
-                if (size == 1) {
-                    return Collections
-                            .singletonList(ConnectionManager.normalize(
-                                    ConnectionManager.convertTo(listener.onQuery(queries.get(0)), String.class), tag,
-                                    props));
-                }
+                    final JdbcActivityListener listener = manager.createDefaultListener(context);
+                    final int size = queries.size();
+                    Properties props = manager.getExtensionProperties();
+                    if (size == 1) {
+                        final List<String> result = Collections
+                                .singletonList(ConnectionManager.normalize(
+                                        ConnectionManager.convertTo(listener.onQuery(queries.get(0)), String.class),
+                                        tag, props));
+                        success = true;
+                        return result;
+                    }
 
-                // not worthy of running in parallel?
-                List<String> results = new ArrayList<>(size);
-                for (int i = 0; i < size; i++) {
-                    String q = queries.get(i);
-                    results.add(ConnectionManager.normalize(
-                            ConnectionManager.convertTo(listener.onQuery(q), String.class), tag, props));
+                    // not worthy of running in parallel?
+                    List<String> results = new ArrayList<>(size);
+                    for (int i = 0; i < size; i++) {
+                        String q = queries.get(i);
+                        results.add(ConnectionManager.normalize(
+                                ConnectionManager.convertTo(listener.onQuery(q), String.class), tag, props));
+                    }
+                    success = true;
+                    return Collections.unmodifiableList(results);
+                } finally {
+                    JdbcTransactionGroup.finish(context, success);
                 }
-                return Collections.unmodifiableList(results);
             }
         } catch (SQLWarning e) {
             stmt.queryResult.setWarnings(SqlExceptionUtils.consolidate(w, e));
@@ -204,55 +215,62 @@ public class WrappedConnection implements ManagedConnection {
         SQLWarning w = null;
         final VariableTag tag = manager.getVariableTag();
         try (QueryContext context = manager.createContext()) {
-            final ParsedQuery pq = QueryParser.parse(query, tag, context.getVariables(), manager.getConfigManager());
-            final String[] parts = pq.getStaticParts().toArray(Constants.EMPTY_STRING_ARRAY);
-            DriverExtension defaultExtension = manager.getDefaultExtension();
-            Properties props = manager.getExtensionProperties();
-            Properties originalProps = manager.getOriginalProperties();
-            for (ExecutableBlock block : pq.getExecutableBlocks()) {
-                DriverExtension ext = Checker.isNullOrEmpty(block.getExtensionName()) ? defaultExtension
-                        : manager.getExtension(block.getExtensionName());
-                if (ext == null) {
-                    ext = defaultExtension;
-                    final String msg = Utils.format(
-                            "Extension \"%s\" is not supported, using default extension [%s] instead",
-                            block.getExtensionName(), ext);
-                    log.warn(msg);
-                    ref.set(SqlExceptionUtils.consolidate(w, new SQLWarning(msg)));
+            boolean success = false;
+            try {
+                final ParsedQuery pq = QueryParser.parse(query, tag, context.getVariables(), manager.getConfigManager());
+                final String[] parts = pq.getStaticParts().toArray(Constants.EMPTY_STRING_ARRAY);
+                DriverExtension defaultExtension = manager.getDefaultExtension();
+                Properties props = manager.getExtensionProperties();
+                Properties originalProps = manager.getOriginalProperties();
+                for (ExecutableBlock block : pq.getExecutableBlocks()) {
+                    DriverExtension ext = Checker.isNullOrEmpty(block.getExtensionName()) ? defaultExtension
+                            : manager.getExtension(block.getExtensionName());
+                    if (ext == null) {
+                        ext = defaultExtension;
+                        final String msg = Utils.format(
+                                "Extension \"%s\" is not supported, using default extension [%s] instead",
+                                block.getExtensionName(), ext);
+                        log.warn(msg);
+                        ref.set(SqlExceptionUtils.consolidate(w, new SQLWarning(msg)));
+                    }
+
+                    Properties p = new Properties(
+                            ext == defaultExtension ? props : DriverExtension.extractProperties(ext, originalProps));
+                    p.putAll(context.getMergedVariables());
+                    for (Entry<Object, Object> entry : block.getProperties().entrySet()) {
+                        String key = Utils.applyVariables(entry.getKey().toString(), tag, p);
+                        String val = Utils.applyVariables(entry.getValue().toString(), tag, p);
+                        p.setProperty(key, val);
+                    }
+
+                    JdbcActivityListener cl = manager.createListener(ext, context, manager.getConnection(), p); // NOSONAR
+                    if (block.hasOutput()) {
+                        try {
+                            parts[block.getIndex()] = ConnectionManager.normalize(ConnectionManager.convertTo(
+                                    cl.onQuery(Utils.applyVariables(block.getContent(), tag,
+                                            context.getVariables())),
+                                    String.class), tag, p);
+                        } catch (SQLWarning e) {
+                            ref.set(w = SqlExceptionUtils.consolidate(w, e));
+                            parts[block.getIndex()] = block.getContent();
+                        }
+                    } else {
+                        try (Result<?> result = cl.onQuery(block.getContent())) {
+                            // ignore
+                        }
+                    }
                 }
 
-                Properties p = new Properties(
-                        ext == defaultExtension ? props : DriverExtension.extractProperties(ext, originalProps));
-                p.putAll(context.getMergedVariables());
-                for (Entry<Object, Object> entry : block.getProperties().entrySet()) {
-                    String key = Utils.applyVariables(entry.getKey().toString(), tag, p);
-                    String val = Utils.applyVariables(entry.getValue().toString(), tag, p);
-                    p.setProperty(key, val);
-                }
-
-                JdbcActivityListener cl = manager.createListener(ext, context, manager.getConnection(), p); // NOSONAR
-                if (block.hasOutput()) {
-                    try {
-                        parts[block.getIndex()] = ConnectionManager.normalize(ConnectionManager.convertTo(
-                                cl.onQuery(Utils.applyVariables(block.getContent(), tag,
-                                        context.getVariables())),
-                                String.class), tag, p);
-                    } catch (SQLWarning e) {
-                        ref.set(w = SqlExceptionUtils.consolidate(w, e));
-                        parts[block.getIndex()] = block.getContent();
-                    }
-                } else {
-                    try (Result<?> result = cl.onQuery(block.getContent())) {
-                        // ignore
-                    }
-                }
+                final String substitutedQuery = Utils.applyVariables(String.join(Constants.EMPTY_STRING, parts), tag,
+                        context.getVariables());
+                log.debug("Original Query: [%s]\r\nSubstituted Query: [%s]", query, substitutedQuery);
+                final String result = ConnectionManager.convertTo(
+                        manager.createDefaultListener(context).onQuery(substitutedQuery), String.class);
+                success = true;
+                return result;
+            } finally {
+                JdbcTransactionGroup.finish(context, success);
             }
-
-            final String substitutedQuery = Utils.applyVariables(String.join(Constants.EMPTY_STRING, parts), tag,
-                    context.getVariables());
-            log.debug("Original Query: [%s]\r\nSubstituted Query: [%s]", query, substitutedQuery);
-            return ConnectionManager.convertTo(manager.createDefaultListener(context).onQuery(substitutedQuery),
-                    String.class);
         } catch (SQLWarning e) {
             ref.set(SqlExceptionUtils.consolidate(w, e));
             return query;

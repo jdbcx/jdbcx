@@ -190,6 +190,18 @@ A dynamic query may contain two types of executable blocks:
 2. An executable block wrapped between `{%` and `%}` that does not return a value.
 
 
+### Query options
+
+Database queries accept these optional properties inside the block, for example `{{ db.my-db(fetch.size=256, read.only=true, transaction=true): select 1 }}`:
+
+| Option       | Description                                                                                                                                                                                   |
+| ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `fetch.size` | JDBC fetch size applied once to the query statement. Leave unset to keep the driver default.                                                                                                  |
+| `read.only`  | `true` or `false`, applied once to the JDBC connection before the first statement. Leave unset to leave the connection unchanged.                                                             |
+| `transaction`| When `true`, the query and its `pre.query`/`post.query` run in one transaction. Only blocks targeting the same datasource share the connection and transaction.                                 |
+
+When no options are specified, no extra connection or JDBC setter call is made. In a transactional query, commit happens only after all results have been consumed and post work has succeeded; closing a result early, a failure, cancellation, or `exec.timeout` rolls back the transaction. The connection is released after commit or rollback. `pre.query` and `post.query` values containing spaces or parentheses should be quoted, for example `pre.query='db.my-db:create table t(v int)'`.
+
 ## Extension
 
 There are many extensions each created for connecting to a different type of datasource. Here below is a quick summary, for detailed usage, you may issue query `{{ help }}` or `{{ <extension> }}` to see more information.

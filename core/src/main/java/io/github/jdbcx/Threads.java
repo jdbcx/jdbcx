@@ -19,10 +19,10 @@ import java.lang.Thread.UncaughtExceptionHandler;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.RejectedExecutionHandler;
 import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.SynchronousQueue;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.ThreadPoolExecutor;
@@ -130,7 +130,10 @@ public final class Threads {
     }
 
     public static final ScheduledExecutorService newSingleThreadScheduler(String prefix) {
-        return Executors.newSingleThreadScheduledExecutor(new CustomThreadFactory(prefix));
+        final ScheduledThreadPoolExecutor scheduler = new ScheduledThreadPoolExecutor(1,
+                new CustomThreadFactory(prefix));
+        scheduler.setRemoveOnCancelPolicy(true);
+        return scheduler;
     }
 
     private Threads() {
