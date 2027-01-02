@@ -164,6 +164,9 @@ public final class ConnectionManager implements AutoCloseable {
 
     private final VariableTag tag;
 
+    private final boolean usingDatabaseExtension;
+    private final boolean usingDefaultExtension;
+
     private final ClassLoader classLoader;
 
     private final AtomicReference<ConnectionMetaData> metaDataRef;
@@ -224,6 +227,10 @@ public final class ConnectionManager implements AutoCloseable {
         this.originalProps = originalProps;
 
         this.configManager = configManager;
+
+        this.usingDatabaseExtension = DB_EXTENSION.equals(defaultExtension.getName())
+                || defaultExtension.getAliases().contains(DB_EXTENSION);
+        this.usingDefaultExtension = defaultExtension == DefaultDriverExtension.getInstance();
 
         String varTag = originalProps.getProperty(Option.TAG.getJdbcxName());
         this.tag = Checker.isNullOrEmpty(varTag) ? null
@@ -363,7 +370,11 @@ public final class ConnectionManager implements AutoCloseable {
     }
 
     public boolean isUsingDatabaseExtension() {
-        return defaultExtension.getName().equals(DB_EXTENSION) || defaultExtension.getAliases().contains(DB_EXTENSION);
+        return usingDatabaseExtension;
+    }
+
+    public boolean isUsingDefaultExtension() {
+        return usingDefaultExtension;
     }
 
     public boolean isUsingDatabaseOrDefaultExtension() {
