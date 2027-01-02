@@ -15,8 +15,6 @@
  */
 package io.github.jdbcx.server;
 
-import java.util.Objects;
-
 import io.github.jdbcx.Checker;
 import io.github.jdbcx.Compression;
 import io.github.jdbcx.Constants;
@@ -32,28 +30,25 @@ public class Request {
     protected final boolean hasQid;
     protected final QueryInfo info;
     protected final JdbcDialect dialect;
-    protected final Object implementation;
 
-    protected Request(String method, QueryMode mode, QueryInfo info, JdbcDialect dialect, Object implementation) {
+    protected Request(String method, QueryMode mode, QueryInfo info, JdbcDialect dialect) {
         this.method = method != null ? method : Constants.EMPTY_STRING;
         this.mode = mode != null ? mode : QueryMode.SUBMIT;
         this.rawParams = Constants.EMPTY_STRING;
         this.hasQid = true;
         this.info = Checker.nonNull(info, QueryInfo.class);
         this.dialect = dialect;
-        this.implementation = implementation;
     }
 
     protected Request(String method, QueryMode mode, String rawParams, String qid, String query, String txid,
             Format format, Compression compress, String accessToken, String user, String client, String tenant,
-            JdbcDialect dialect, Object implementation) {
+            JdbcDialect dialect) {
         this.method = method != null ? method : Constants.EMPTY_STRING;
         this.mode = mode != null ? mode : QueryMode.SUBMIT;
         this.rawParams = rawParams != null ? rawParams : Constants.EMPTY_STRING;
         this.hasQid = !Checker.isNullOrEmpty(qid);
         this.info = new QueryInfo(qid, query, txid, format, compress, accessToken, tenant, user, client);
         this.dialect = dialect;
-        this.implementation = implementation;
     }
 
     public boolean hasCompression() {
@@ -132,10 +127,6 @@ public class Request {
         return dialect;
     }
 
-    public <T> T getImplementation(Class<T> clazz) {
-        return clazz.cast(implementation);
-    }
-
     public String toUrl(String baseUrl) {
         StringBuilder builder = new StringBuilder();
         if (!Checker.isNullOrEmpty(baseUrl)) {
@@ -175,7 +166,6 @@ public class Request {
         result = prime * result + (hasQid ? 1231 : 1237);
         result = prime * result + info.hashCode();
         result = prime * result + dialect.hashCode();
-        result = prime * result + (implementation == null ? 0 : implementation.hashCode());
         return result;
     }
 
@@ -189,8 +179,7 @@ public class Request {
 
         Request other = (Request) obj;
         return method.equals(other.method) && mode == other.mode && rawParams.equals(other.rawParams)
-                && info.equals(other.info) && dialect.equals(other.dialect)
-                && Objects.equals(implementation, other.implementation);
+                && hasQid == other.hasQid && info.equals(other.info) && dialect.equals(other.dialect);
     }
 
     @Override
@@ -203,6 +192,6 @@ public class Request {
         return builder.append(info.qid).append(", params=").append(rawParams).append(", tx=").append(info.txid)
                 .append(", fmt=").append(info.format).append(", comp=").append(info.compress).append(", tenant=")
                 .append(info.tenant).append(", user=").append(info.user).append(", client=").append(info.client)
-                .append(", impl=").append(implementation).append("]:\n").append(info.query).toString();
+                .append("]:\n").append(info.query).toString();
     }
 }

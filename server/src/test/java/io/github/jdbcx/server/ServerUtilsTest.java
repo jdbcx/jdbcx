@@ -30,33 +30,33 @@ import io.github.jdbcx.RequestParameter;
 public class ServerUtilsTest {
     @Test(groups = { "unit" })
     public void testExtractConfig() {
-        Assert.assertThrows(NullPointerException.class, () -> BridgeServer.extractConfig(null, null, false));
+        Assert.assertThrows(NullPointerException.class, () -> QueryHandler.extractConfig(null, null, false));
         Assert.assertThrows(NullPointerException.class,
-                () -> BridgeServer.extractConfig(Collections.emptyMap(), null, false));
+                () -> QueryHandler.extractConfig(Collections.emptyMap(), null, false));
         Assert.assertThrows(NullPointerException.class,
-                () -> BridgeServer.extractConfig(null, Collections.emptyMap(), true));
+                () -> QueryHandler.extractConfig(null, Collections.emptyMap(), true));
 
-        Assert.assertEquals(BridgeServer.extractConfig(Collections.emptyMap(), Collections.emptyMap(), false),
+        Assert.assertEquals(QueryHandler.extractConfig(Collections.emptyMap(), Collections.emptyMap(), false),
                 new Properties());
         Map<String, String> params = new HashMap<>();
         for (RequestParameter p : RequestParameter.values()) {
             params.put(p.parameter(), p.parameter());
         }
-        Assert.assertEquals(BridgeServer.extractConfig(Collections.emptyMap(), params, false), new Properties());
+        Assert.assertEquals(QueryHandler.extractConfig(Collections.emptyMap(), params, false), new Properties());
 
         final String key = "secrets";
         Properties props = new Properties();
         params.put(key, UUID.randomUUID().toString());
         props.setProperty(key, params.get(key));
-        Assert.assertEquals(BridgeServer.extractConfig(Collections.emptyMap(), params, false), props);
+        Assert.assertEquals(QueryHandler.extractConfig(Collections.emptyMap(), params, false), props);
 
         Map<String, String> headers = new HashMap<>();
         headers.put(key, "321");
-        Assert.assertEquals(BridgeServer.extractConfig(headers, params, false), props);
+        Assert.assertEquals(QueryHandler.extractConfig(headers, params, false), props);
         headers.put("jdbcx_" + key, "321");
-        Assert.assertEquals(BridgeServer.extractConfig(headers, params, false), props);
+        Assert.assertEquals(QueryHandler.extractConfig(headers, params, false), props);
         Assert.assertNull(QueryContext.getCurrentContext().get(QueryContext.KEY_PASS_THRU));
-        Assert.assertEquals(BridgeServer.extractConfig(headers, params, true), props);
+        Assert.assertEquals(QueryHandler.extractConfig(headers, params, true), props);
         props.setProperty(key, "321");
         Assert.assertEquals(QueryContext.getCurrentContext().get(QueryContext.KEY_PASS_THRU), props);
     }
