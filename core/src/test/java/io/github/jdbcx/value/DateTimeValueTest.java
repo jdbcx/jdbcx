@@ -52,6 +52,21 @@ public class DateTimeValueTest extends BaseValueTest {
     }
 
     @Test(groups = { "unit" })
+    public void testOffsetAndZonedDateTime() {
+        ValueFactory factory = ValueFactory.getInstance();
+        DateTimeValue value = DateTimeValue.of(factory, true, (LocalDateTime) null);
+        Assert.assertNull(value.asOffsetDateTime());
+        Assert.assertNull(value.asOffsetDateTime(factory.getTimestampScale()));
+        Assert.assertNull(value.asZonedDateTime());
+        Assert.assertNull(value.asZonedDateTime(factory.getTimestampScale()));
+
+        LocalDateTime dt = LocalDateTime.of(2027, 1, 2, 3, 4, 5);
+        value = DateTimeValue.of(factory, false, dt);
+        Assert.assertEquals(value.asOffsetDateTime(), dt.atOffset(factory.getZoneOffset()));
+        Assert.assertEquals(value.asZonedDateTime(), dt.atZone(factory.getZoneId()));
+    }
+
+    @Test(groups = { "unit" })
     public void testScale() {
         final long s = 123L;
         final int n = 123456789;
